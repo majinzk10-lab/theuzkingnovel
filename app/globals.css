@@ -8,6 +8,9 @@
 
 html {
   scroll-behavior: smooth;
+  /* Interface e letras um pouco maiores (pedido do Matheus):
+     escala tudo que usa rem, que é quase todo o Tailwind. */
+  font-size: 112.5%;
 }
 
 body {

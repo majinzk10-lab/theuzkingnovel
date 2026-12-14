@@ -88,6 +88,9 @@ export async function POST(req: Request) {
     original_text: c.text,
     is_translated: false,
     char_count: c.text.length,
+    // Publicado na hora: sem published_at o capítulo fica invisível
+    // para quem não é dono/admin (regra can_read_chapter no banco).
+    published_at: new Date().toISOString(),
   }));
   // Insere em lotes para obras grandes.
   for (let i = 0; i < rows.length; i += 200) {
