@@ -10,12 +10,21 @@ on:
     - cron: "*/30 * * * *"
   workflow_dispatch:
 
+# Várias máquinas simultâneas: cada rodada sobe 4 máquinas do GitHub,
+# cada uma traduzindo capítulos diferentes da fila ao mesmo tempo,
+# sempre com a chave NVIDIA de quem pediu/doou. A reivindicação de
+# capítulo é atômica no banco: nenhuma máquina repete o trabalho da outra.
 concurrency:
   group: tradutor
   cancel-in-progress: false
 
 jobs:
   traduzir:
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: [1, 2, 3, 4]
+    name: Máquina ${{ matrix.maquina }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -24,6 +33,7 @@ jobs:
       CREDENTIALS_MASTER_KEY: ${{ secrets.CREDENTIALS_MASTER_KEY }}
       NVIDIA_TRANSLATION_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
       NVIDIA_IMAGE_MODEL: black-forest-labs/flux.2-klein-4b
+      DRAIN_CONCURRENCY: "2"
     steps:
       - name: Verificar se há capítulos na fila
         id: fila
