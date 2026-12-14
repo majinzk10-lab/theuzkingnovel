@@ -43,7 +43,7 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
   gemini: {
     placeholder: "Cole sua chave da API do Gemini (AIza…)",
     detail:
-      "O Gemini traduz e pode gerar as imagens — mas ele bloqueia fotos +18; para essas, use o FLUX da NVIDIA nas imagens.",
+      "O Gemini é usado só para gerar a capa automática da obra (com o nome dela). A tradução é só NVIDIA.",
   },
 };
 
@@ -413,17 +413,17 @@ export function TranslationPanel() {
       <section className="panel p-4 sm:p-5">
         <h2 className="section-title flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-accent" aria-hidden />
-          Passo 1 · Sua chave NVIDIA
+          Passo 1 · Suas chaves
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Cadastre uma ou as duas. Com as duas, dá para traduzir com o
-          Gemini e ilustrar com o FLUX da NVIDIA — o recomendado para obras
-          +18, porque o Gemini bloqueia esse tipo de foto. As chaves ficam
+          A chave NVIDIA traduz os capítulos. A chave Gemini é opcional e
+          serve só para a capa automática da obra. As chaves ficam
           criptografadas, aparecem só mascaradas e nunca são usadas sem seu
           consentimento. Não compartilhe suas chaves em chats.
         </p>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <CredentialForm provider="nvidia" status={statuses.nvidia} onChanged={load} />
+          <CredentialForm provider="gemini" status={statuses.gemini} onChanged={load} />
         </div>
       </section>
 

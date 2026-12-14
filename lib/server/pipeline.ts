@@ -163,6 +163,15 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       .eq("id", j.chapter_id);
     if (updateError) throw new Error(updateError.message);
 
+    // Capa automática só com Gemini (único uso dele): se a obra ainda
+    // não tem capa e o usuário cadastrou a chave Gemini, gera com o
+    // nome da obra. Sem chave Gemini, simplesmente não gera.
+    try {
+      await generateCoverIfMissing(j.user_id, j.novel_id, "gemini");
+    } catch (err) {
+      warnings.push(`Capa: ${err instanceof Error ? err.message : "falhou"}`);
+    }
+
     await supabase.from("contributions").insert({
       user_id: j.user_id,
       kind: "translation",
