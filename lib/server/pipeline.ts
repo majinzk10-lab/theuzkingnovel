@@ -146,7 +146,12 @@ export async function processTranslationJob(jobId: string): Promise<void> {
 
     // 1) Texto: traduz (ou repara trechos em outra língua) e valida pt-BR.
     let translatedText: string;
-    if (chapter.is_translated && chapter.translated_text) {
+    const existingText = (chapter.translated_text as string | null) ?? "";
+    const isRefusal =
+      /não posso (fornecer|traduzir|reproduzir)|resumo geral dos acontecimentos/i.test(
+        existingText,
+      );
+    if (chapter.is_translated && existingText && !isRefusal) {
       const repaired = await client.repairNonPortugueseParagraphs(
         apiKey,
         chapter.translated_text as string,
