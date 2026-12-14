@@ -64,11 +64,11 @@ function chatFn(apiKey: string): ChatFn {
         chat_template_kwargs: { enable_thinking: false },
       }),
     });
-      if (res.status === 429) {
+      if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) {
         const detail = await res.text().catch(() => "");
         if (attempt >= 4) {
           throw new RateLimitError(
-            `Limite de requisições da NVIDIA atingido (HTTP 429). ` +
+            `NVIDIA ocupada/limite (HTTP ${res.status}). ` +
               `O capítulo volta para a fila e continua depois. ${detail.slice(0, 120)}`,
           );
         }
