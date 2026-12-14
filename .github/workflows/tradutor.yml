@@ -18,6 +18,10 @@ concurrency:
   group: tradutor
   cancel-in-progress: false
 
+permissions:
+  actions: write
+  contents: read
+
 jobs:
   traduzir:
     strategy:
@@ -26,7 +30,7 @@ jobs:
         maquina: [1, 2, 3, 4]
     name: Máquina ${{ matrix.maquina }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 355
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -34,6 +38,7 @@ jobs:
       NVIDIA_TRANSLATION_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
       NVIDIA_IMAGE_MODEL: black-forest-labs/flux.2-klein-4b
       DRAIN_CONCURRENCY: "2"
+      DRAIN_MINUTES: "340"
     steps:
       - name: Verificar se há capítulos na fila
         id: fila
@@ -65,3 +70,23 @@ jobs:
       - name: Traduzir capítulos da fila
         if: steps.fila.outputs.tem_job == 'true'
         run: npm run drain
+
+      # Corrente contínua: se ainda houver fila ao fim da rodada, acorda
+      # a próxima na hora — sem esperar o horário de 30 em 30 minutos.
+      - name: Acordar a próxima rodada se ainda houver fila
+        if: always() && matrix.maquina == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          resposta=$(curl -s "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/translation_jobs?status=eq.queued&select=id&limit=1" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY")
+          if [ "$resposta" != "[]" ]; then
+            curl -s -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/workflows/tradutor.yml/dispatches" \
+              -d '{"ref":"main"}'
+            echo "Próxima rodada acordada."
+          else
+            echo "Fila vazia, corrente encerrada."
+          fi
