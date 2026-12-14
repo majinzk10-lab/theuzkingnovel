@@ -25,7 +25,7 @@ export const GUIDE_STEPS = [
     cta: "Adicionar novel",
   },
   {
-    title: "5. Cadastre só sua chave NVIDIA ou Gemini",
+    title: "5. Cadastre só sua chave NVIDIA",
     body: "No menu ⋮ → Tradução, cole sua chave da NVIDIA ou do Gemini (ou as duas) e consinta com o uso. Não precisa escolher modelo: nos dois o site traduz e gera as imagens automaticamente no mesmo trabalho — e quem traduz e quem ilustra são escolhas separadas (ex.: traduzir com o Gemini e ilustrar com o FLUX da NVIDIA, o recomendado para +18). A chave fica criptografada, aparece só mascarada e você revoga quando quiser. Nunca compartilhe sua chave em chats.",
     href: "/traducao",
     cta: "Cadastrar chave",
@@ -44,7 +44,7 @@ export const GUIDE_STEPS = [
   },
   {
     title: "8. Categoria +18",
-    body: "Obras +18 têm selo, capa borrada e confirmação de idade antes de abrir. A tradução e as imagens dessas obras são feitas com a chave que você escolher (NVIDIA ou Gemini), fielmente, sem censura do site — se o provedor bloquear, o erro aparece, sem troca escondida.",
+    body: "Obras +18 têm selo, capa borrada e confirmação de idade antes de abrir. A tradução e as imagens dessas obras são feitas com a chave que você escolher (NVIDIA), fielmente, sem censura do site — se o provedor bloquear, o erro aparece, sem troca escondida.",
     href: "/biblioteca?idade=adult",
     cta: "Ver categoria +18",
   },

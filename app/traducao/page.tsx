@@ -11,9 +11,9 @@ export default async function TraducaoPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="page-title">Tradução com NVIDIA ou Gemini</h1>
+        <h1 className="page-title">Tradução com NVIDIA</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-dim">
-          Cadastre só a sua chave — NVIDIA ou Gemini, você escolhe. Quem
+          Cadastre só a sua chave — NVIDIA, você escolhe. Quem
           traduz e quem gera as imagens são escolhas separadas: dá para
           traduzir com o Gemini e ilustrar com o FLUX da NVIDIA (o
           recomendado para +18). Tudo no mesmo trabalho, em segundo plano.

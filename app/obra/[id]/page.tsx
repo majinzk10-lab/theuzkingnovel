@@ -136,7 +136,7 @@ export default async function ObraPage({
           {credits.length === 0 ? (
             <p className="mt-1.5 text-sm text-dim">
               Ninguém traduziu esta obra ainda. Quem usar a própria chave
-              NVIDIA ou Gemini aparece aqui, com os números.
+              NVIDIA aparece aqui, com os números.
             </p>
           ) : (
             <ul className="mt-2.5 space-y-2 text-sm">

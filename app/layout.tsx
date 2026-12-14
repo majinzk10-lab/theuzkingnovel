@@ -6,7 +6,7 @@ import { ToastProvider } from "@/components/Toasts";
 export const metadata: Metadata = {
   title: "TheuzKingNovel — novels traduzidas pela comunidade",
   description:
-    "Leitura gratuita de novels próprias, licenciadas, autorizadas ou em domínio público, com tradução e imagens assistidas por IA via NVIDIA ou Gemini.",
+    "Leitura gratuita de novels próprias, licenciadas, autorizadas ou em domínio público, com tradução e imagens assistidas por IA via NVIDIA.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/icons/icon-192.png",

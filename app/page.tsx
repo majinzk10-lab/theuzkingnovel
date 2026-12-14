@@ -86,7 +86,7 @@ function RankingPanel({ ranking }: { ranking: RankingRow[] }) {
       </h2>
       {ranking.length === 0 ? (
         <p className="mt-2 text-sm text-dim">
-          O ranking aparece quando alguém traduzir com a própria chave NVIDIA ou Gemini.
+          O ranking aparece quando alguém traduzir com a própria chave NVIDIA.
         </p>
       ) : (
         <ol className="mt-3 divide-y divide-line/70">

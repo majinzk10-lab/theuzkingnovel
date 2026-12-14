@@ -113,7 +113,7 @@ export function NovelActions({
     }
     const { data: session } = await supabase.auth.getSession();
     if (!session.session) {
-      toast("Entre na sua conta e cadastre sua chave NVIDIA ou Gemini para traduzir.", "error");
+      toast("Entre na sua conta e cadastre sua chave NVIDIA para traduzir.", "error");
       return;
     }
     setTranslating(true);
@@ -212,7 +212,7 @@ export function NovelActions({
           Tradução em segundo plano
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Com a sua chave NVIDIA ou Gemini, todos os capítulos são
+          Com a sua chave NVIDIA, todos os capítulos são
           traduzidos em sequência, com imagens geradas no mesmo trabalho —
           e você continua navegando e lendo enquanto isso.
         </p>

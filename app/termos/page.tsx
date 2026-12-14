@@ -17,7 +17,7 @@ export default function TermosPage() {
       <h2 className="font-bold text-white">Conta e chave de API</h2>
       <p>
         Cada usuário é responsável pela própria conta e pelas próprias
-        chaves de API cadastradas (NVIDIA e/ou Gemini). Cada chave é usada
+        chaves de API cadastradas (NVIDIA). Cada chave é usada
         somente nas traduções e imagens que o próprio usuário pedir com
         aquele provedor, com consentimento, limite opcional e revogação a
         qualquer momento. O consumo e os limites da API são da conta de

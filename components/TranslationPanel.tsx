@@ -28,7 +28,7 @@ interface JobRow {
 }
 
 /**
- * Aba Tradução: chaves NVIDIA e/ou Gemini do usuário (modelo automático),
+ * Aba Tradução: chaves NVIDIA do usuário (modelo automático),
  * consentimento, limite diário e revogação por chave. Tradução e imagens
  * são escolhas separadas: dá para traduzir com o Gemini e ilustrar com o
  * FLUX.2-klein-4B da NVIDIA (recomendado, inclusive +18) no mesmo trabalho.
@@ -395,9 +395,9 @@ export function TranslationPanel() {
   if (loggedIn === false) {
     return (
       <div className="panel p-6 text-center">
-        <p className="section-title">Entre para traduzir com sua chave NVIDIA ou Gemini</p>
+        <p className="section-title">Entre para traduzir com sua chave NVIDIA</p>
         <p className="mt-2 text-sm leading-relaxed text-dim">
-          Cada usuário cadastra só a própria chave — NVIDIA ou Gemini, você
+          Cada usuário cadastra só a própria chave — NVIDIA, você
           escolhe quem traduz e quem gera as imagens. O modelo é automático
           nos dois, tudo no mesmo trabalho, em segundo plano.
         </p>
@@ -413,7 +413,7 @@ export function TranslationPanel() {
       <section className="panel p-4 sm:p-5">
         <h2 className="section-title flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-accent" aria-hidden />
-          Passo 1 · Suas chaves (NVIDIA ou Gemini, você escolhe)
+          Passo 1 · Sua chave NVIDIA
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
           Cadastre uma ou as duas. Com as duas, dá para traduzir com o
@@ -424,7 +424,6 @@ export function TranslationPanel() {
         </p>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <CredentialForm provider="nvidia" status={statuses.nvidia} onChanged={load} />
-          <CredentialForm provider="gemini" status={statuses.gemini} onChanged={load} />
         </div>
       </section>
 
@@ -456,7 +455,7 @@ export function TranslationPanel() {
         />
         {configuredProviders.length === 0 && (
           <p className="mt-3 text-sm text-amber-300">
-            Cadastre uma chave NVIDIA ou Gemini no Passo 1 para traduzir.
+            Cadastre uma chave NVIDIA no Passo 1 para traduzir.
           </p>
         )}
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">

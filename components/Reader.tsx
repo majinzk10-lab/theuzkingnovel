@@ -331,7 +331,7 @@ export function Reader({
               style={{ borderColor: "rgba(245,158,11,0.5)", background: "rgba(245,158,11,0.1)" }}
             >
               Este capítulo ainda está no idioma original. Use “Traduzir tudo em
-              segundo plano” na página da obra, com sua chave NVIDIA ou Gemini.
+              segundo plano” na página da obra, com sua chave NVIDIA.
             </p>
           )}
 

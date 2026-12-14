@@ -1,7 +1,7 @@
 /** Provedores de IA que o usuário pode cadastrar com a própria chave. */
 export type Provider = "nvidia" | "gemini";
 
-export const PROVIDERS: Provider[] = ["nvidia", "gemini"];
+export const PROVIDERS: Provider[] = ["nvidia"]; // só NVIDIA + FLUX (decisão do dono)
 
 export const PROVIDER_LABEL: Record<Provider, string> = {
   nvidia: "NVIDIA",

@@ -11,7 +11,7 @@ const MENU_ITEMS = [
   {
     href: "/traducao",
     title: "Tradução",
-    hint: "Chave NVIDIA ou Gemini · modelo automático",
+    hint: "Chave NVIDIA · modelo automático",
     Icon: Languages,
   },
   {

@@ -11,7 +11,7 @@ export default function GuiaPage() {
       <p className="text-sm leading-relaxed text-dim">
         O TheuzKingNovel é um site só de novels — próprias, licenciadas,
         autorizadas ou em domínio público — com leitura gratuita e tradução
-        comunitária assistida por IA via NVIDIA ou Gemini, com a chave de cada usuário. A barra de baixo tem
+        comunitária assistida por IA via NVIDIA, com a chave de cada usuário. A barra de baixo tem
         Início, Biblioteca, Pesquisar e Adicionar; Tradução, Ajustes e Minha
         estante ficam nos três pontinhos ⋮ no canto superior.
       </p>
