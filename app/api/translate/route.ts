@@ -47,9 +47,23 @@ export async function POST(req: Request) {
   // Pendentes: não traduzidos. Capítulos traduzidos sem imagem também
   // entram (o pipeline completa imagens/repara idioma sem regenerar).
   const pending = (chapters ?? []).filter((c) => !c.is_translated);
-  const targets = body.chapterIds?.length ? (chapters ?? []) : pending;
+  const wanted = body.chapterIds?.length ? (chapters ?? []) : pending;
+  if (wanted.length === 0) {
+    return NextResponse.json({ queued: 0, alreadyQueued: 0 });
+  }
+
+  // Capítulos que já estão na fila (queued/processing) não entram de novo:
+  // apertar "traduzir" outra vez só informa, sem erro de duplicidade.
+  const { data: activeJobs } = await supabase
+    .from("translation_jobs")
+    .select("chapter_id")
+    .eq("novel_id", body.novelId)
+    .in("status", ["queued", "processing"]);
+  const activeChapterIds = new Set((activeJobs ?? []).map((j) => j.chapter_id));
+  const targets = wanted.filter((c) => !activeChapterIds.has(c.id));
+  const alreadyQueued = wanted.length - targets.length;
   if (targets.length === 0) {
-    return NextResponse.json({ queued: 0 });
+    return NextResponse.json({ queued: 0, alreadyQueued });
   }
 
   const rows = targets.map((c) => ({
@@ -73,6 +87,7 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     queued: jobs?.length ?? 0,
+    alreadyQueued,
     enqueued,
     warning: isQueueConfigured()
       ? undefined

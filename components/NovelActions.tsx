@@ -99,7 +99,9 @@ export function NovelActions({
       toast(
         json.queued > 0
           ? `Tradução em segundo plano: ${json.queued} capítulo(s) na fila. Pode navegar e ler enquanto isso.`
-          : "Nenhum capítulo pendente de tradução.",
+          : json.alreadyQueued > 0
+            ? `Já está na fila: ${json.alreadyQueued} capítulo(s) aguardando o tradutor.`
+            : "Nenhum capítulo pendente de tradução.",
         "success",
       );
       if (json.warning) toast(json.warning, "error");
