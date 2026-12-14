@@ -7,10 +7,11 @@
  */
 import { Worker } from "bullmq";
 import { processTranslationJob } from "../lib/server/pipeline";
+import { serverEnv } from "../lib/env";
 import { getRedisConnection, TRANSLATION_QUEUE } from "../lib/server/queue";
 
 async function main() {
-  if (!process.env.REDIS_URL) {
+  if (!serverEnv("REDIS_URL")) {
     console.error("REDIS_URL não configurada. Veja docs/IMPLANTACAO.md.");
     process.exit(1);
   }

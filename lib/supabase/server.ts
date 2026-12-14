@@ -1,12 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { serverEnv, SUPABASE_ANON_KEY, SUPABASE_URL } from "../env";
 import { isServiceRoleConfigured, isSupabaseConfigured } from "./config";
 
 /** Cliente de leitura no servidor (anon + RLS). Null se não configurado. */
 export function getServerSupabase(): SupabaseClient | null {
   if (!isSupabaseConfigured()) return null;
   return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    SUPABASE_URL!,
+    SUPABASE_ANON_KEY!,
     { auth: { persistSession: false } },
   );
 }
@@ -22,8 +23,8 @@ export function getServiceSupabase(): SupabaseClient {
     );
   }
   return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    SUPABASE_URL!,
+    serverEnv("SUPABASE_SERVICE_ROLE_KEY")!,
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 }

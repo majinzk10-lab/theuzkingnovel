@@ -1,6 +1,8 @@
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
 
+import { serverEnv } from "../env";
+
 /**
  * Fila de tradução (BullMQ + Redis) para traduzir com a tela fechada.
  * Sem REDIS_URL, enqueue retorna false e os jobs ficam "queued" no banco
@@ -15,12 +17,13 @@ export const TRANSLATION_QUEUE = "translation";
 let queue: Queue | null = null;
 
 export function isQueueConfigured(): boolean {
-  return Boolean(process.env.REDIS_URL);
+  return Boolean(serverEnv("REDIS_URL"));
 }
 
 export function getRedisConnection(): IORedis {
-  if (!process.env.REDIS_URL) throw new Error("REDIS_URL não configurada.");
-  return new IORedis(process.env.REDIS_URL, { maxRetriesPerRequest: null });
+  const url = serverEnv("REDIS_URL");
+  if (!url) throw new Error("REDIS_URL não configurada.");
+  return new IORedis(url, { maxRetriesPerRequest: null });
 }
 
 export function getTranslationQueue(): Queue | null {

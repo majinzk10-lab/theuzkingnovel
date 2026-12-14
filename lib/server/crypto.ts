@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
+import { serverEnv } from "../env";
+
 /**
  * Criptografia AES-256-GCM das chaves NVIDIA dos usuários.
  * A chave-mestra vem de CREDENTIALS_MASTER_KEY (base64 de 32 bytes),
@@ -7,7 +9,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
  */
 
 function masterKey(): Buffer {
-  const raw = process.env.CREDENTIALS_MASTER_KEY;
+  const raw = serverEnv("CREDENTIALS_MASTER_KEY");
   if (!raw) {
     throw new Error(
       "CREDENTIALS_MASTER_KEY não configurada no servidor. Gere com: openssl rand -base64 32",
