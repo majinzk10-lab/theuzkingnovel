@@ -44,14 +44,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   }
 
   const inputClass =
-    "w-full rounded-lg bg-graphite-800 border border-white/10 px-3 py-2.5 text-sm outline-none focus:border-royal-purple";
+    "input";
 
   return (
-    <div className="mx-auto max-w-sm rounded-2xl border border-white/10 bg-graphite-900 p-6">
-      <h1 className="text-xl font-black">
+    <div className="panel mx-auto max-w-sm p-6">
+      <h1 className="page-title">
         {mode === "signup" ? "Criar conta" : "Entrar"}
       </h1>
-      <p className="mt-1 text-sm text-white/60">
+      <p className="mt-1 text-sm text-dim">
         Cada pessoa tem seu usuário e senha, com estante, favoritos, histórico,
         fila de tradução e chave NVIDIA próprios.
       </p>
@@ -91,16 +91,16 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         />
         <button
           disabled={busy}
-          className="w-full rounded-lg bg-royal-purple px-4 py-2.5 font-semibold disabled:opacity-50"
+          className="btn-primary w-full"
         >
           {busy ? "Aguarde…" : mode === "signup" ? "Criar minha conta" : "Entrar"}
         </button>
       </form>
-      <p className="mt-4 text-center text-sm text-white/60">
+      <p className="mt-4 text-center text-sm text-dim">
         {mode === "signup" ? (
-          <>Já tem conta? <Link href="/entrar" className="text-royal-purple hover:underline">Entrar</Link></>
+          <>Já tem conta? <Link href="/entrar" className="font-semibold text-accent hover:underline">Entrar</Link></>
         ) : (
-          <>Ainda não tem conta? <Link href="/cadastro" className="text-royal-purple hover:underline">Criar conta</Link></>
+          <>Ainda não tem conta? <Link href="/cadastro" className="font-semibold text-accent hover:underline">Criar conta</Link></>
         )}
       </p>
     </div>

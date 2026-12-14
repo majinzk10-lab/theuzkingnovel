@@ -1,7 +1,7 @@
 export default function PrivacidadePage() {
   return (
-    <article className="max-w-3xl space-y-4 text-sm leading-relaxed text-white/80">
-      <h1 className="text-xl font-black text-white">Privacidade</h1>
+    <article className="max-w-3xl space-y-4 text-sm leading-relaxed text-ink/90">
+      <h1 className="page-title">Privacidade</h1>
       <p>
         Esta página explica, em linguagem simples, quais dados o TheuzKingNovel
         guarda e para quê, em linha com a LGPD.
@@ -35,7 +35,7 @@ export default function PrivacidadePage() {
         ser mantidas de forma anonimizada para não quebrar a leitura da comunidade,
         salvo pedido de remoção por direitos (veja a página de direitos).
       </p>
-      <p className="text-white/50">
+      <p className="text-dim">
         Modelo inicial: revise com o responsável pelo site e informe um canal
         de contato real antes da divulgação pública.
       </p>

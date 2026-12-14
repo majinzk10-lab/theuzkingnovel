@@ -44,8 +44,20 @@ export default async function LerPage({
       images={images}
       prevChapter={idx > 0 ? numbers[idx - 1] : null}
       nextChapter={idx >= 0 && idx < numbers.length - 1 ? numbers[idx + 1] : null}
+      chapters={chapters.map((c) => ({
+        number: c.number,
+        title: c.title,
+        is_translated: c.is_translated,
+      }))}
     />
   );
 
-  return novel.is_adult ? <AgeGate>{reader}</AgeGate> : reader;
+  // O leitor é tela cheia (sem invólucro); a confirmação +18 ganha respiro próprio.
+  return novel.is_adult ? (
+    <div className="mx-auto max-w-2xl px-4 py-10">
+      <AgeGate>{reader}</AgeGate>
+    </div>
+  ) : (
+    reader
+  );
 }

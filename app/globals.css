@@ -14,9 +14,13 @@ html {
 }
 
 body {
-  background: #0b0d12;
-  color: #f3f4f6;
+  background: #121218;
+  color: #eceaf4;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(139, 92, 246, 0.45);
 }
 
 /* Fileiras de capas com rolagem lateral, sem barra visível. */
@@ -31,4 +35,32 @@ input,
 select,
 textarea {
   color-scheme: dark;
+}
+
+@layer components {
+  /* Peças do visual aprovado do espaço TheuzKingNovel. */
+  .panel {
+    @apply rounded-2xl border border-line bg-surface;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-primary/60 disabled:opacity-50;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-dim transition hover:border-primary/60 hover:text-ink;
+  }
+  .chip-active {
+    @apply border-primary bg-primary text-white hover:text-white;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line bg-surface2 px-3 py-2.5 text-sm text-ink outline-none placeholder:text-dim/70 focus:border-primary;
+  }
+  .section-title {
+    @apply text-base font-bold text-ink;
+  }
+  .page-title {
+    @apply font-serif text-2xl font-bold leading-tight text-ink sm:text-3xl;
+  }
 }

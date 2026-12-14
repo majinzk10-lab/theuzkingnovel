@@ -4,6 +4,7 @@ import { useState } from "react";
 import { parseEpub, type EpubImportResult } from "@/lib/epub";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { GENRES } from "@/lib/types";
+import { Upload } from "lucide-react";
 import { useToast } from "./Toasts";
 
 interface Parsed {
@@ -102,18 +103,18 @@ export function AddNovelForm() {
     }
   }
 
-  const inputClass =
-    "w-full rounded-lg bg-graphite-800 border border-white/10 px-3 py-2.5 text-sm outline-none focus:border-royal-purple";
+  const inputClass = "input";
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <div className="rounded-2xl border border-dashed border-white/20 bg-graphite-900 p-5 text-center">
-        <p className="font-semibold">Só novels em texto</p>
-        <p className="mt-1 text-sm text-white/60">
+      <div className="rounded-2xl border border-dashed border-line bg-surface p-5 text-center">
+        <p className="section-title">Só novels em texto</p>
+        <p className="mt-1.5 text-sm leading-relaxed text-dim">
           Envie um EPUB de novel em texto. EPUB só de imagens
           (mangá/manhwa) é recusado.
         </p>
-        <label className="mt-4 inline-block cursor-pointer rounded-full bg-white px-5 py-2.5 font-semibold text-black">
+        <label className="btn-primary mt-4 cursor-pointer">
+          <Upload className="h-4 w-4" aria-hidden />
           {busy ? "Lendo arquivo…" : "Escolher EPUB"}
           <input
             type="file"
@@ -130,7 +131,7 @@ export function AddNovelForm() {
             <p className="text-emerald-300">
               {parsed.chapters.length} capítulo(s) detectado(s) — prévia:
             </p>
-            <ul className="mt-2 max-h-40 overflow-auto space-y-1 text-white/70">
+            <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-dim">
               {parsed.chapters.slice(0, 20).map((c) => (
                 <li key={c.number} className="truncate">
                   {c.number}. {c.title} ({c.text.length.toLocaleString("pt-BR")} caracteres)
@@ -139,9 +140,9 @@ export function AddNovelForm() {
               {parsed.chapters.length > 20 && <li>…</li>}
             </ul>
             {parsed.coverDataUrl ? (
-              <p className="mt-2 text-xs text-white/55">Capa encontrada no EPUB.</p>
+              <p className="mt-2 text-xs text-dim">Capa encontrada no EPUB.</p>
             ) : (
-              <p className="mt-2 text-xs text-white/55">
+              <p className="mt-2 text-xs text-dim">
                 Sem capa no arquivo: ela pode ser gerada por IA com o nome da obra.
               </p>
             )}
@@ -162,7 +163,7 @@ export function AddNovelForm() {
       />
 
       <fieldset>
-        <legend className="text-sm font-semibold mb-2">Categorias</legend>
+        <legend className="section-title mb-2.5">Categorias</legend>
         <div className="flex flex-wrap gap-2">
           {GENRES.map((genre) => {
             const active = genres.includes(genre);
@@ -175,10 +176,8 @@ export function AddNovelForm() {
                     active ? prev.filter((g) => g !== genre) : [...prev, genre],
                   )
                 }
-                className={`rounded-full border px-3 py-1.5 text-xs ${
-                  active
-                    ? "border-royal-purple bg-royal-purple/20 font-bold"
-                    : "border-white/15 text-white/70"
+                className={`chip ${active ? "chip-active" : ""} ${
+                  genre === "+18" && !active ? "text-red-400" : ""
                 }`}
               >
                 {genre}
@@ -195,13 +194,13 @@ export function AddNovelForm() {
           onChange={(e) => setIsAdult(e.target.checked)}
           className="h-4 w-4"
         />
-        Obra da categoria <span className="font-bold text-royal-red">+18</span>
+        Obra da categoria <span className="font-bold text-red-400">+18</span>
         (capa borrada e confirmação de idade)
       </label>
 
-      <div className="rounded-2xl border border-white/10 bg-graphite-900 p-4 space-y-3">
-        <h2 className="font-bold text-sm">Direitos da obra (obrigatório)</h2>
-        <p className="text-xs text-white/60">
+      <div className="panel space-y-3 p-4">
+        <h2 className="section-title">Direitos da obra (obrigatório)</h2>
+        <p className="text-xs text-dim">
           Só publique obras próprias, licenciadas, autorizadas ou em domínio público.
         </p>
         <select
@@ -228,7 +227,7 @@ export function AddNovelForm() {
 
       <button
         disabled={busy || !parsed}
-        className="w-full rounded-xl bg-royal-purple px-4 py-3 font-bold disabled:opacity-50"
+        className="btn-primary w-full py-3"
       >
         {busy ? "Publicando…" : "Publicar novel"}
       </button>

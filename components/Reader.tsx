@@ -1,7 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  List,
+  Search,
+  Settings2,
+  X,
+} from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
 import type { ChapterImage } from "@/lib/types";
@@ -15,14 +26,28 @@ interface ReaderSettings {
   width: number;
 }
 
-const DEFAULTS: ReaderSettings = { theme: "dark", fontSize: 18, lineHeight: 1.8, width: 720 };
+export interface ReaderChapterItem {
+  number: number;
+  title: string;
+  is_translated: boolean;
+}
 
-const THEMES: Record<Theme, string> = {
-  dark: "bg-graphite-950 text-gray-100",
-  light: "bg-[#fafafa] text-gray-900",
-  sepia: "bg-[#f4ecd8] text-[#433422]",
+/** Padrões do espaço aprovado: fonte 19, linha 1.75, largura 680. */
+const DEFAULTS: ReaderSettings = { theme: "dark", fontSize: 19, lineHeight: 1.75, width: 680 };
+
+const THEMES: Record<Theme, { bg: string; text: string; bar: string; line: string }> = {
+  dark: { bg: "#14141c", text: "#eceaf4", bar: "rgba(27,27,36,0.96)", line: "#2e2e3f" },
+  light: { bg: "#faf8f2", text: "#26232e", bar: "rgba(250,248,242,0.96)", line: "#e3ddcf" },
+  sepia: { bg: "#f1e6cf", text: "#433422", bar: "rgba(241,230,207,0.96)", line: "#ddcdaa" },
 };
 
+/**
+ * Leitor tela cheia do espaço aprovado: sem header/barra do site, temas
+ * escuro/claro/sépia, texto serif justificado, imagens embutidas com
+ * legenda, barras que somem ao rolar para baixo, gestos nas bordas
+ * (25% viram página, centro mostra/esconde), posição salva e restaurada,
+ * folhas inferiores de ajustes e de capítulos com busca.
+ */
 export function Reader({
   novelId,
   chapterId,
@@ -34,6 +59,7 @@ export function Reader({
   images,
   prevChapter,
   nextChapter,
+  chapters,
 }: {
   novelId: string;
   chapterId: string;
@@ -45,12 +71,19 @@ export function Reader({
   images: ChapterImage[];
   prevChapter: number | null;
   nextChapter: number | null;
+  chapters: ReaderChapterItem[];
 }) {
   const toast = useToast();
+  const router = useRouter();
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULTS);
-  const [showSettings, setShowSettings] = useState(false);
+  const [sheet, setSheet] = useState<"settings" | "chapters" | null>(null);
+  const [chapterQuery, setChapterQuery] = useState("");
   const [progress, setProgress] = useState(0);
+  const [barsVisible, setBarsVisible] = useState(true);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const lastScrollTop = useRef(0);
   const saveTimer = useRef<number | null>(null);
+  const restored = useRef(false);
 
   const paragraphs = useMemo(
     () => text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
@@ -66,10 +99,20 @@ export function Reader({
     return map;
   }, [images]);
 
+  const totalMinutes = useMemo(() => {
+    const words = text.split(/\s+/).filter(Boolean).length;
+    return Math.max(1, Math.ceil(words / 200));
+  }, [text]);
+  const minutesLeft = Math.max(0, Math.ceil(totalMinutes * (1 - progress / 100)));
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem("tkn-reader-settings");
-      if (saved) setSettings({ ...DEFAULTS, ...JSON.parse(saved) });
+      if (saved) {
+        const parsed = { ...DEFAULTS, ...JSON.parse(saved) } as ReaderSettings;
+        parsed.fontSize = Math.min(28, Math.max(15, parsed.fontSize));
+        setSettings(parsed);
+      }
     } catch {
       /* ignora */
     }
@@ -89,6 +132,11 @@ export function Reader({
 
   const saveHistory = useCallback(
     (pct: number) => {
+      try {
+        localStorage.setItem(`tkn-pos-${novelId}-${chapterNumber}`, String(pct));
+      } catch {
+        /* ignora */
+      }
       const supabase = getBrowserSupabase();
       if (!supabase) return;
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
@@ -108,21 +156,56 @@ export function Reader({
         );
       }, 1500);
     },
-    [novelId, chapterId],
+    [novelId, chapterId, chapterNumber],
   );
 
+  // Restaura a posição salva deste capítulo (uma vez, ao abrir).
   useEffect(() => {
-    function onScroll() {
-      const doc = document.documentElement;
-      const max = doc.scrollHeight - window.innerHeight;
-      const pct = max > 0 ? (window.scrollY / max) * 100 : 100;
-      setProgress(pct);
-      saveHistory(pct);
+    if (restored.current) return;
+    restored.current = true;
+    try {
+      const saved = Number(localStorage.getItem(`tkn-pos-${novelId}-${chapterNumber}`));
+      const el = scrollRef.current;
+      if (el && saved > 2 && saved < 98) {
+        requestAnimationFrame(() => {
+          const max = el.scrollHeight - el.clientHeight;
+          el.scrollTop = (saved / 100) * max;
+          lastScrollTop.current = el.scrollTop;
+        });
+      }
+    } catch {
+      /* ignora */
     }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [saveHistory]);
+  }, [novelId, chapterNumber]);
+
+  function onScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    const pct = max > 0 ? (el.scrollTop / max) * 100 : 100;
+    setProgress(pct);
+    saveHistory(pct);
+    const delta = el.scrollTop - lastScrollTop.current;
+    if (el.scrollTop < 80) setBarsVisible(true);
+    else if (delta > 6) setBarsVisible(false);
+    else if (delta < -6) setBarsVisible(true);
+    lastScrollTop.current = el.scrollTop;
+  }
+
+  function onTap(e: React.MouseEvent) {
+    if (sheet) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("a,button,input,select,textarea")) return;
+    if (window.getSelection()?.toString()) return;
+    const ratio = e.clientX / window.innerWidth;
+    if (ratio < 0.25) {
+      if (prevChapter !== null) router.push(`/ler/${novelId}/${prevChapter}`);
+    } else if (ratio > 0.75) {
+      if (nextChapter !== null) router.push(`/ler/${novelId}/${nextChapter}`);
+    } else {
+      setBarsVisible((v) => !v);
+    }
+  }
 
   async function bookmark() {
     const supabase = getBrowserSupabase();
@@ -141,130 +224,358 @@ export function Reader({
     toast(error ? error.message : "Marcador salvo.", error ? "error" : "success");
   }
 
-  const navButton =
-    "flex-1 rounded-xl border border-current/20 px-4 py-3 text-center font-semibold disabled:opacity-35";
+  const theme = THEMES[settings.theme];
+  const filteredChapters = chapters.filter((c) => {
+    const q = chapterQuery.trim().toLowerCase();
+    if (!q) return true;
+    return String(c.number).includes(q) || c.title.toLowerCase().includes(q);
+  });
+
+  const segmented = <T extends string | number>(
+    options: { label: string; value: T }[],
+    current: T,
+    onPick: (value: T) => void,
+  ) => (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((option) => (
+        <button
+          key={String(option.value)}
+          onClick={() => onPick(option.value)}
+          aria-pressed={current === option.value}
+          className="rounded-full border px-3 py-1.5 text-[13px] font-medium"
+          style={
+            current === option.value
+              ? { background: "#8b5cf6", borderColor: "#8b5cf6", color: "#fff" }
+              : { borderColor: theme.line, color: theme.text }
+          }
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
-    <div className={`-mx-3 -mt-4 min-h-screen px-3 pb-28 pt-4 ${THEMES[settings.theme]}`}>
-      <div className="mx-auto" style={{ maxWidth: settings.width }}>
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <Link href={`/obra/${novelId}`} className="truncate opacity-70 hover:opacity-100">
-            ← {novelTitle}
+    <div
+      className="fixed inset-0 flex flex-col"
+      style={{ background: theme.bg, color: theme.text }}
+    >
+      {/* Barra superior */}
+      <header
+        className={`absolute inset-x-0 top-0 z-20 border-b backdrop-blur transition-transform duration-300 ${
+          barsVisible ? "translate-y-0" : "-translate-y-full"
+        }`}
+        style={{ background: theme.bar, borderColor: theme.line }}
+      >
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-3">
+          <Link
+            href={`/obra/${novelId}`}
+            aria-label="Voltar para a obra"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:opacity-70"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden />
           </Link>
-          <div className="flex shrink-0 gap-2">
-            <button onClick={bookmark} className="rounded-full border border-current/25 px-3 py-1.5">
-              Marcador
-            </button>
-            <button
-              onClick={() => setShowSettings((v) => !v)}
-              className="rounded-full border border-current/25 px-3 py-1.5"
-              aria-expanded={showSettings}
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-serif text-[15px] font-bold leading-tight">
+              {novelTitle}
+            </p>
+            <p className="truncate text-xs opacity-60">
+              Capítulo {chapterNumber}
+              {chapterTitle ? ` — ${chapterTitle}` : ""}
+            </p>
+          </div>
+          <button
+            onClick={bookmark}
+            aria-label="Salvar marcador"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:opacity-70"
+          >
+            <Bookmark className="h-5 w-5" aria-hidden />
+          </button>
+          <button
+            onClick={() => setSheet("chapters")}
+            aria-label="Lista de capítulos"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:opacity-70"
+          >
+            <List className="h-5 w-5" aria-hidden />
+          </button>
+          <button
+            onClick={() => setSheet("settings")}
+            aria-label="Ajustes do leitor"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:opacity-70"
+          >
+            <Settings2 className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+      </header>
+
+      {/* Texto */}
+      <div
+        ref={scrollRef}
+        onScroll={onScroll}
+        onClick={onTap}
+        className="flex-1 overflow-y-auto px-4 pb-32 pt-20"
+      >
+        <div className="mx-auto" style={{ maxWidth: settings.width }}>
+          <h1 className="font-serif text-2xl font-bold leading-tight">
+            Capítulo {chapterNumber}
+            {chapterTitle ? (
+              <span className="mt-1 block text-lg font-semibold opacity-75">
+                {chapterTitle}
+              </span>
+            ) : null}
+          </h1>
+          {!isTranslated && (
+            <p
+              className="mt-4 rounded-xl border px-4 py-3 text-sm"
+              style={{ borderColor: "rgba(245,158,11,0.5)", background: "rgba(245,158,11,0.1)" }}
             >
-              Aa
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-3 h-1 rounded bg-current/10">
-          <div className="h-full rounded bg-royal-purple" style={{ width: `${progress}%` }} />
-        </div>
-
-        {showSettings && (
-          <div className="mt-4 rounded-2xl border border-current/15 p-4 space-y-4 text-sm">
-            <div className="flex items-center gap-2">
-              <span className="w-24 opacity-70">Tema</span>
-              {(["dark", "light", "sepia"] as Theme[]).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => update({ theme: t })}
-                  className={`rounded-full px-3 py-1.5 border ${
-                    settings.theme === t ? "border-royal-purple font-bold" : "border-current/25"
-                  }`}
-                >
-                  {t === "dark" ? "Escuro" : t === "light" ? "Claro" : "Sépia"}
-                </button>
-              ))}
-            </div>
-            <label className="flex items-center gap-3">
-              <span className="w-24 opacity-70">Fonte</span>
-              <button onClick={() => update({ fontSize: Math.max(14, settings.fontSize - 1) })} className="rounded-full border border-current/25 w-9 h-9">A−</button>
-              <span className="w-10 text-center">{settings.fontSize}px</span>
-              <button onClick={() => update({ fontSize: Math.min(28, settings.fontSize + 1) })} className="rounded-full border border-current/25 w-9 h-9">A+</button>
-            </label>
-            <label className="flex items-center gap-3">
-              <span className="w-24 opacity-70">Espaçamento</span>
-              <input
-                type="range" min={1.4} max={2.4} step={0.1}
-                value={settings.lineHeight}
-                onChange={(e) => update({ lineHeight: Number(e.target.value) })}
-                className="flex-1"
-              />
-            </label>
-            <label className="flex items-center gap-3">
-              <span className="w-24 opacity-70">Largura</span>
-              <input
-                type="range" min={520} max={900} step={20}
-                value={settings.width}
-                onChange={(e) => update({ width: Number(e.target.value) })}
-                className="flex-1"
-              />
-            </label>
-          </div>
-        )}
-
-        <h1 className="mt-6 text-2xl font-black leading-tight">
-          Capítulo {chapterNumber}
-          {chapterTitle ? <span className="block text-lg font-bold opacity-80 mt-1">{chapterTitle}</span> : null}
-        </h1>
-        {!isTranslated && (
-          <p className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm">
-            Este capítulo ainda está no idioma original. Use “Traduzir tudo em
-            segundo plano” na página da obra, com sua chave NVIDIA.
-          </p>
-        )}
-
-        <article
-          className="mt-6 font-serif"
-          style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
-        >
-          {paragraphs.map((paragraph, i) => (
-            <div key={i}>
-              <p className="mb-5 whitespace-pre-line">{paragraph}</p>
-              {(imagesByParagraph.get(i) ?? []).map((img) => (
-                <figure key={img.id} className="my-6">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={img.image_url}
-                    alt="Ilustração gerada por IA para esta cena"
-                    loading="lazy"
-                    className="w-full rounded-2xl"
-                  />
-                </figure>
-              ))}
-            </div>
-          ))}
-        </article>
-
-        <nav className="mt-10 flex gap-3">
-          {prevChapter !== null ? (
-            <Link href={`/ler/${novelId}/${prevChapter}`} className={navButton}>
-              ← Anterior
-            </Link>
-          ) : (
-            <span className={`${navButton} opacity-35`}>← Anterior</span>
+              Este capítulo ainda está no idioma original. Use “Traduzir tudo em
+              segundo plano” na página da obra, com sua chave NVIDIA.
+            </p>
           )}
-          <Link href={`/obra/${novelId}`} className={navButton}>
-            Capítulos
-          </Link>
-          {nextChapter !== null ? (
-            <Link href={`/ler/${novelId}/${nextChapter}`} className={navButton}>
-              Próximo →
-            </Link>
-          ) : (
-            <span className={`${navButton} opacity-35`}>Próximo →</span>
-          )}
-        </nav>
+
+          <article
+            className="mt-6 text-justify font-serif"
+            style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
+          >
+            {paragraphs.map((paragraph, i) => (
+              <div key={i}>
+                <p className="mb-5 whitespace-pre-line">{paragraph}</p>
+                {(imagesByParagraph.get(i) ?? []).map((img) => (
+                  <figure key={img.id} className="my-6">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={img.image_url}
+                      alt="Ilustração gerada por IA para esta cena"
+                      loading="lazy"
+                      className="w-full rounded-2xl"
+                    />
+                    <figcaption className="mt-2 text-center font-sans text-xs opacity-55">
+                      Ilustração gerada por IA
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            ))}
+          </article>
+
+          <nav className="mt-10 flex gap-3 font-sans">
+            {prevChapter !== null ? (
+              <Link
+                href={`/ler/${novelId}/${prevChapter}`}
+                className="flex flex-1 items-center justify-center gap-1 rounded-xl border px-4 py-3 text-sm font-semibold"
+                style={{ borderColor: theme.line }}
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden /> Anterior
+              </Link>
+            ) : (
+              <span
+                className="flex flex-1 items-center justify-center gap-1 rounded-xl border px-4 py-3 text-sm font-semibold opacity-35"
+                style={{ borderColor: theme.line }}
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden /> Anterior
+              </span>
+            )}
+            {nextChapter !== null ? (
+              <Link
+                href={`/ler/${novelId}/${nextChapter}`}
+                className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white"
+              >
+                Próximo <ChevronRight className="h-4 w-4" aria-hidden />
+              </Link>
+            ) : (
+              <span className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white opacity-35">
+                Próximo <ChevronRight className="h-4 w-4" aria-hidden />
+              </span>
+            )}
+          </nav>
+        </div>
       </div>
+
+      {/* Barra inferior com fio de progresso */}
+      <footer
+        className={`absolute inset-x-0 bottom-0 z-20 border-t backdrop-blur transition-transform duration-300 ${
+          barsVisible ? "translate-y-0" : "translate-y-full"
+        }`}
+        style={{ background: theme.bar, borderColor: theme.line }}
+      >
+        <div className="h-[3px] w-full" style={{ background: theme.line }}>
+          <div className="h-full bg-primary transition-[width]" style={{ width: `${progress}%` }} />
+        </div>
+        <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 pb-[env(safe-area-inset-bottom)]">
+          {prevChapter !== null ? (
+            <Link
+              href={`/ler/${novelId}/${prevChapter}`}
+              className="flex items-center gap-1 rounded-xl px-3 py-3 text-sm font-semibold hover:opacity-70"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden /> Anterior
+            </Link>
+          ) : (
+            <span className="flex items-center gap-1 px-3 py-3 text-sm font-semibold opacity-35">
+              <ChevronLeft className="h-4 w-4" aria-hidden /> Anterior
+            </span>
+          )}
+          <button
+            onClick={() => setSheet("chapters")}
+            className="min-w-0 flex-1 truncate py-3 text-center text-[13px] opacity-80"
+          >
+            Cap. {chapterNumber} de {chapters.length} · {Math.round(progress)}% · ~
+            {minutesLeft} min restantes
+          </button>
+          {nextChapter !== null ? (
+            <Link
+              href={`/ler/${novelId}/${nextChapter}`}
+              className="flex items-center gap-1 rounded-xl bg-primary px-3.5 py-2.5 text-sm font-semibold text-white"
+            >
+              Próximo <ChevronRight className="h-4 w-4" aria-hidden />
+            </Link>
+          ) : (
+            <span className="flex items-center gap-1 rounded-xl bg-primary px-3.5 py-2.5 text-sm font-semibold text-white opacity-35">
+              Próximo <ChevronRight className="h-4 w-4" aria-hidden />
+            </span>
+          )}
+        </div>
+      </footer>
+
+      {/* Folhas inferiores */}
+      {sheet && (
+        <div className="absolute inset-0 z-30 flex items-end bg-black/50" onClick={() => setSheet(null)}>
+          <div
+            className="max-h-[78vh] w-full overflow-y-auto rounded-t-3xl border-t p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+            style={{ background: theme.bg, borderColor: theme.line, color: theme.text }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label={sheet === "settings" ? "Ajustes do leitor" : "Capítulos"}
+          >
+            <div className="mx-auto max-w-3xl">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="font-serif text-lg font-bold">
+                  {sheet === "settings" ? "Ajustes do leitor" : "Capítulos"}
+                </h2>
+                <button
+                  onClick={() => setSheet(null)}
+                  aria-label="Fechar"
+                  className="flex h-9 w-9 items-center justify-center rounded-full hover:opacity-70"
+                >
+                  <X className="h-5 w-5" aria-hidden />
+                </button>
+              </div>
+
+              {sheet === "settings" ? (
+                <div className="space-y-5 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="opacity-70">Tema</span>
+                    {segmented<Theme>(
+                      [
+                        { label: "Escuro", value: "dark" },
+                        { label: "Claro", value: "light" },
+                        { label: "Sépia", value: "sepia" },
+                      ],
+                      settings.theme,
+                      (themeValue) => update({ theme: themeValue }),
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="opacity-70">Fonte</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() =>
+                          update({ fontSize: Math.max(15, settings.fontSize - 1) })
+                        }
+                        aria-label="Diminuir fonte"
+                        className="h-10 w-10 rounded-full border text-sm font-bold"
+                        style={{ borderColor: theme.line }}
+                      >
+                        A−
+                      </button>
+                      <span className="w-12 text-center font-medium">
+                        {settings.fontSize}px
+                      </span>
+                      <button
+                        onClick={() =>
+                          update({ fontSize: Math.min(28, settings.fontSize + 1) })
+                        }
+                        aria-label="Aumentar fonte"
+                        className="h-10 w-10 rounded-full border text-base font-bold"
+                        style={{ borderColor: theme.line }}
+                      >
+                        A+
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="opacity-70">Espaçamento</span>
+                    {segmented<number>(
+                      [
+                        { label: "Compacto", value: 1.55 },
+                        { label: "Normal", value: 1.75 },
+                        { label: "Amplo", value: 2 },
+                      ],
+                      settings.lineHeight,
+                      (lineHeight) => update({ lineHeight }),
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="opacity-70">Largura</span>
+                    {segmented<number>(
+                      [
+                        { label: "Estreita", value: 560 },
+                        { label: "Normal", value: 680 },
+                        { label: "Larga", value: 820 },
+                      ],
+                      settings.width,
+                      (width) => update({ width }),
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div className="relative mb-3">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 opacity-50"
+                      aria-hidden
+                    />
+                    <input
+                      value={chapterQuery}
+                      onChange={(e) => setChapterQuery(e.target.value)}
+                      placeholder="Buscar capítulo…"
+                      aria-label="Buscar capítulo"
+                      className="w-full rounded-xl border bg-transparent py-2.5 pl-9 pr-3 text-sm outline-none"
+                      style={{ borderColor: theme.line, color: theme.text }}
+                    />
+                  </div>
+                  <ol className="divide-y" style={{ borderColor: theme.line }}>
+                    {filteredChapters.map((c) => (
+                      <li key={c.number} style={{ borderColor: theme.line }}>
+                        <Link
+                          href={`/ler/${novelId}/${c.number}`}
+                          onClick={() => setSheet(null)}
+                          className={`flex items-center justify-between gap-3 py-3 text-sm ${
+                            c.number === chapterNumber ? "font-bold text-accent" : ""
+                          }`}
+                        >
+                          <span className="min-w-0 truncate">
+                            <span className="mr-2 opacity-50">{c.number}</span>
+                            {c.title}
+                          </span>
+                          <span className="shrink-0 text-[11px] opacity-60">
+                            {c.is_translated ? "Traduzido" : "Original"}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                    {filteredChapters.length === 0 && (
+                      <li className="py-4 text-sm opacity-60">
+                        Nenhum capítulo encontrado.
+                      </li>
+                    )}
+                  </ol>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

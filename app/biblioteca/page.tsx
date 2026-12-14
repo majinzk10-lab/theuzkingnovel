@@ -1,8 +1,10 @@
+import Link from "next/link";
+import { Search } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { NovelCard } from "@/components/NovelCard";
 import { ContinueReading } from "@/components/ContinueReading";
 import { MyShelf } from "@/components/MyShelf";
-import { listNovels } from "@/lib/data";
+import { listNovels, getNovelStats } from "@/lib/data";
 import { GENRES } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +21,8 @@ export default async function BibliotecaPage({
   const status = params.status ?? "";
   const sort = params.ordenar ?? "atualizacao";
 
-  let novels = await listNovels(200);
+  const all = await listNovels(200);
+  let novels = all;
   if (q) {
     novels = novels.filter(
       (n) =>
@@ -35,50 +38,88 @@ export default async function BibliotecaPage({
   if (sort === "recentes") {
     novels.sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
+  const stats = await getNovelStats(novels.map((n) => n.id));
 
-  const selectClass =
-    "rounded-lg bg-graphite-800 border border-white/10 px-2 py-2 text-sm";
+  const ageChips = [
+    { label: "Todas", value: "" },
+    { label: "Livre", value: "regular" },
+    { label: "+18", value: "adult" },
+  ];
+  const chipHref = (value: string) => {
+    const next = new URLSearchParams();
+    if (params.q) next.set("q", params.q);
+    if (genre) next.set("genero", genre);
+    if (status) next.set("status", status);
+    if (sort !== "atualizacao") next.set("ordenar", sort);
+    if (value) next.set("idade", value);
+    const qs = next.toString();
+    return qs ? `/biblioteca?${qs}` : "/biblioteca";
+  };
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-black">Biblioteca</h1>
+      <div className="flex items-baseline gap-3">
+        <h1 className="page-title">Biblioteca</h1>
+        <p className="text-sm text-dim">
+          {novels.length} {novels.length === 1 ? "obra" : "obras"}
+          {novels.length !== all.length ? ` de ${all.length}` : ""}
+        </p>
+      </div>
 
       <ContinueReading />
       {params.estante === "1" && <MyShelf />}
 
-      <form className="rounded-2xl border border-white/10 bg-graphite-900 p-3 grid grid-cols-2 sm:grid-cols-5 gap-2">
-        <input
-          name="q"
-          defaultValue={params.q ?? ""}
-          placeholder="Título ou autor…"
-          autoFocus={params.foco === "busca"}
-          className="col-span-2 sm:col-span-1 rounded-lg bg-graphite-800 border border-white/10 px-3 py-2 text-sm outline-none focus:border-royal-purple"
-        />
-        <select name="genero" defaultValue={genre} className={selectClass} aria-label="Gênero">
-          <option value="">Todos os gêneros</option>
-          {GENRES.map((g) => (
-            <option key={g} value={g}>{g}</option>
+      <form className="panel space-y-3 p-3.5">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-dim"
+            aria-hidden
+          />
+          <input
+            name="q"
+            defaultValue={params.q ?? ""}
+            placeholder="Buscar por título ou autor"
+            autoFocus={params.foco === "busca"}
+            className="input pl-9"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {ageChips.map((chip) => (
+            <Link
+              key={chip.label}
+              href={chipHref(chip.value)}
+              aria-current={age === chip.value ? "true" : undefined}
+              className={`chip ${age === chip.value ? "chip-active" : ""} ${
+                chip.label === "+18" && age !== chip.value ? "text-red-400" : ""
+              }`}
+            >
+              {chip.label}
+            </Link>
           ))}
-        </select>
-        <select name="idade" defaultValue={age} className={selectClass} aria-label="Idade">
-          <option value="">Todas as idades</option>
-          <option value="regular">Sem +18</option>
-          <option value="adult">Só +18</option>
-        </select>
-        <select name="status" defaultValue={status} className={selectClass} aria-label="Status">
-          <option value="">Qualquer status</option>
-          <option value="ongoing">Em andamento</option>
-          <option value="completed">Concluída</option>
-          <option value="hiatus">Hiato</option>
-        </select>
-        <select name="ordenar" defaultValue={sort} className={selectClass} aria-label="Ordenar">
-          <option value="atualizacao">Atualização</option>
-          <option value="recentes">Recém-adicionadas</option>
-          <option value="titulo">Título (A–Z)</option>
-        </select>
-        <button className="col-span-2 sm:col-span-5 rounded-lg bg-royal-purple px-4 py-2 text-sm font-semibold">
-          Pesquisar
-        </button>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <select name="genero" defaultValue={genre} className="input px-2" aria-label="Categoria">
+            <option value="">Categoria</option>
+            {GENRES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+          <select name="status" defaultValue={status} className="input px-2" aria-label="Status">
+            <option value="">Status</option>
+            <option value="ongoing">Em andamento</option>
+            <option value="completed">Concluída</option>
+            <option value="hiatus">Hiato</option>
+          </select>
+          <select name="ordenar" defaultValue={sort} className="input px-2" aria-label="Ordenar">
+            <option value="atualizacao">Atualização</option>
+            <option value="recentes">Recém-adicionadas</option>
+            <option value="titulo">Título (A–Z)</option>
+          </select>
+        </div>
+        {age && <input type="hidden" name="idade" value={age} />}
+        <button className="btn-primary w-full sm:w-auto">Pesquisar</button>
       </form>
 
       {novels.length === 0 ? (
@@ -86,9 +127,9 @@ export default async function BibliotecaPage({
           Tente outra busca ou volte mais tarde — o catálogo cresce com a comunidade.
         </EmptyState>
       ) : (
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+        <div className="grid grid-cols-3 gap-x-3.5 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
           {novels.map((novel) => (
-            <NovelCard key={novel.id} novel={novel} />
+            <NovelCard key={novel.id} novel={novel} stats={stats.get(novel.id)} />
           ))}
         </div>
       )}

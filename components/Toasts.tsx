@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { X } from "lucide-react";
 
 interface Toast {
   id: number;
@@ -57,19 +58,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             role="status"
             className={`pointer-events-auto flex items-start gap-3 max-w-md w-full rounded-xl border px-4 py-3 text-sm shadow-xl ${
               toast.kind === "error"
-                ? "bg-red-950/95 border-royal-red/50 text-red-100"
+                ? "bg-red-950/95 border-red-500/50 text-red-100"
                 : toast.kind === "success"
                   ? "bg-emerald-950/95 border-emerald-500/40 text-emerald-100"
-                  : "bg-graphite-800/95 border-white/15 text-white"
+                  : "bg-surface2/95 border-line text-ink"
             }`}
           >
             <p className="flex-1">{toast.message}</p>
             <button
               onClick={() => dismiss(toast.id)}
               aria-label="Fechar aviso"
-              className="shrink-0 rounded-full w-6 h-6 hover:bg-white/10 leading-none"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full leading-none hover:bg-surface"
             >
-              ×
+              <X className="h-4 w-4" aria-hidden />
             </button>
           </div>
         ))}

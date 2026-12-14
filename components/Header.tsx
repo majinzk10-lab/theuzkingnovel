@@ -1,23 +1,66 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { BookMarked, Languages, MoreVertical, Search, Settings } from "lucide-react";
 import { Logo } from "./Logo";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 
-/** Cabeçalho compacto: logo, busca rápida e menu ⋮ (Tradução, Ajustes, Minha estante). */
+const MENU_ITEMS = [
+  {
+    href: "/traducao",
+    title: "Tradução",
+    hint: "Chave NVIDIA · Nemotron 3.5 Lightning",
+    Icon: Languages,
+  },
+  {
+    href: "/ajustes",
+    title: "Ajustes",
+    hint: "Perfil, contribuições e catálogo",
+    Icon: Settings,
+  },
+  {
+    href: "/biblioteca?estante=1",
+    title: "Minha estante",
+    hint: "Favoritos, histórico e marcadores",
+    Icon: BookMarked,
+  },
+];
+
+/**
+ * Topo do espaço aprovado: logo + nome, busca (digitar leva à Biblioteca),
+ * Entrar ou avatar e três pontinhos à direita. No celular a busca desce
+ * para a segunda linha, largura total.
+ */
 export function Header() {
+  const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [email, setEmail] = useState<string | null>(null);
+  const [username, setUsername] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchTimer = useRef<number | null>(null);
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
     if (!supabase) return;
-    supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) =>
-      setEmail(session?.user?.email ?? null),
-    );
+    async function loadUser() {
+      const { data } = await supabase!.auth.getUser();
+      setEmail(data.user?.email ?? null);
+      if (data.user) {
+        const { data: profile } = await supabase!
+          .from("my_profile")
+          .select("username")
+          .maybeSingle();
+        setUsername(profile?.username ?? null);
+      } else {
+        setUsername(null);
+      }
+    }
+    loadUser();
+    const { data: sub } = supabase.auth.onAuthStateChange(() => loadUser());
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -31,6 +74,22 @@ export function Header() {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  function onSearchChange(value: string) {
+    setQuery(value);
+    if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    const q = value.trim();
+    if (q.length < 2) return;
+    searchTimer.current = window.setTimeout(() => {
+      router.replace(`/biblioteca?q=${encodeURIComponent(q)}`);
+    }, 600);
+  }
+
+  function onSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const q = query.trim();
+    router.push(q ? `/biblioteca?q=${encodeURIComponent(q)}` : "/biblioteca?foco=busca");
+  }
+
   async function signOut() {
     const supabase = getBrowserSupabase();
     await supabase?.auth.signOut();
@@ -38,62 +97,111 @@ export function Header() {
     window.location.href = "/";
   }
 
+  const searchForm = (className: string) => (
+    <form onSubmit={onSearchSubmit} className={className} role="search">
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-dim"
+          aria-hidden
+        />
+        <input
+          value={query}
+          onChange={(e) => onSearchChange(e.target.value)}
+          type="search"
+          placeholder="Buscar por título ou autor"
+          aria-label="Buscar por título ou autor"
+          className="w-full rounded-xl border border-line bg-surface2 py-2 pl-9 pr-3 text-sm text-ink outline-none placeholder:text-dim/80 focus:border-primary"
+        />
+      </div>
+    </form>
+  );
+
   return (
-    <header className="sticky top-0 z-40 bg-graphite-950/90 backdrop-blur border-b border-white/10">
-      <div className="mx-auto max-w-5xl px-3 h-14 flex items-center gap-3">
-        <Logo />
-        <form action="/biblioteca" className="flex-1 max-w-md ml-auto">
-          <input
-            name="q"
-            type="search"
-            placeholder="Pesquisar novels…"
-            className="w-full rounded-full bg-graphite-800 border border-white/10 px-4 py-1.5 text-sm outline-none focus:border-royal-purple"
-          />
-        </form>
-        <div className="relative" ref={menuRef}>
-          <button
-            onClick={() => setOpen((v) => !v)}
-            aria-label="Mais opções"
-            aria-expanded={open}
-            className="w-10 h-10 rounded-full hover:bg-white/10 text-xl leading-none"
-          >
-            ⋮
-          </button>
-          {open && (
-            <nav className="absolute right-0 mt-2 w-56 rounded-xl bg-graphite-800 border border-white/10 shadow-xl py-2 text-sm">
-              <Link className="block px-4 py-2 hover:bg-white/5" href="/traducao" onClick={() => setOpen(false)}>
-                Tradução
+    <header className="sticky top-0 z-40 border-b border-line bg-base/95 backdrop-blur">
+      <div className="mx-auto max-w-6xl px-4">
+        <div className="flex h-14 items-center gap-3">
+          <Logo />
+          {searchForm("ml-auto hidden w-full max-w-md flex-1 sm:block")}
+          <div className="ml-auto flex items-center gap-1 sm:ml-0">
+            {email ? (
+              <Link
+                href="/ajustes"
+                aria-label={`Sua conta${username ? `: ${username}` : ""}`}
+                title={username ?? email}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-white"
+              >
+                {(username ?? email).charAt(0).toUpperCase()}
               </Link>
-              <Link className="block px-4 py-2 hover:bg-white/5" href="/ajustes" onClick={() => setOpen(false)}>
-                Ajustes
+            ) : (
+              <Link href="/entrar" className="btn-ghost px-3 py-1.5">
+                Entrar
               </Link>
-              <Link className="block px-4 py-2 hover:bg-white/5" href="/biblioteca?estante=1" onClick={() => setOpen(false)}>
-                Minha estante
-              </Link>
-              <Link className="block px-4 py-2 hover:bg-white/5" href="/guia" onClick={() => setOpen(false)}>
-                Guia do site
-              </Link>
-              <div className="my-2 border-t border-white/10" />
-              {email ? (
-                <>
-                  <p className="px-4 py-1 text-xs text-white/50 truncate">{email}</p>
-                  <button className="block w-full text-left px-4 py-2 hover:bg-white/5" onClick={signOut}>
-                    Sair
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Link className="block px-4 py-2 hover:bg-white/5" href="/entrar" onClick={() => setOpen(false)}>
-                    Entrar
+            )}
+            <div className="relative" ref={menuRef}>
+              <button
+                onClick={() => setOpen((v) => !v)}
+                aria-label="Mais opções"
+                aria-expanded={open}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-ink hover:bg-surface2"
+              >
+                <MoreVertical className="h-5 w-5" aria-hidden />
+              </button>
+              {open && (
+                <nav className="absolute right-0 mt-2 w-72 overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+                  {MENU_ITEMS.map(({ href, title, hint, Icon }) => (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 px-4 py-3 hover:bg-surface2"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                        <Icon className="h-[18px] w-[18px]" aria-hidden />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-ink">{title}</span>
+                        <span className="block truncate text-xs text-dim">{hint}</span>
+                      </span>
+                    </Link>
+                  ))}
+                  <div className="border-t border-line" />
+                  <Link
+                    href="/guia"
+                    onClick={() => setOpen(false)}
+                    className="block px-4 py-2.5 text-sm text-ink hover:bg-surface2"
+                  >
+                    Guia do site
                   </Link>
-                  <Link className="block px-4 py-2 hover:bg-white/5" href="/cadastro" onClick={() => setOpen(false)}>
-                    Criar conta
-                  </Link>
-                </>
+                  {email ? (
+                    <>
+                      <p className="truncate px-4 py-1 text-xs text-dim">
+                        {username ? `@${username} · ` : ""}
+                        {email}
+                      </p>
+                      <button
+                        className="block w-full px-4 py-2.5 text-left text-sm text-ink hover:bg-surface2"
+                        onClick={signOut}
+                      >
+                        Sair
+                      </button>
+                    </>
+                  ) : (
+                    <Link
+                      href="/cadastro"
+                      onClick={() => setOpen(false)}
+                      className="block px-4 py-2.5 text-sm text-ink hover:bg-surface2"
+                    >
+                      Criar conta
+                    </Link>
+                  )}
+                </nav>
               )}
-            </nav>
-          )}
+            </div>
+          </div>
         </div>
+        {pathname !== "/biblioteca" && (
+          <div className="pb-3 sm:hidden">{searchForm("w-full")}</div>
+        )}
       </div>
     </header>
   );

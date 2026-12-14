@@ -61,10 +61,10 @@ export function ReportForm() {
   }
 
   const inputClass =
-    "w-full rounded-lg bg-graphite-800 border border-white/10 px-3 py-2.5 text-sm outline-none focus:border-royal-purple";
+    "input";
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-white/10 bg-graphite-900 p-5">
+    <form onSubmit={submit} className="panel space-y-3 p-4 sm:p-5">
       <h2 className="font-bold">Denunciar ou pedir remoção</h2>
       <input value={novelTitle} onChange={(e) => setNovelTitle(e.target.value)} placeholder="Título da obra" required className={inputClass} />
       <select value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}>
@@ -82,7 +82,7 @@ export function ReportForm() {
         className={inputClass}
       />
       <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Seu e-mail para retorno" type="email" className={inputClass} />
-      <button disabled={busy} className="rounded-lg bg-royal-purple px-5 py-2.5 font-semibold disabled:opacity-50">
+      <button disabled={busy} className="btn-primary">
         {busy ? "Enviando…" : "Enviar denúncia"}
       </button>
     </form>

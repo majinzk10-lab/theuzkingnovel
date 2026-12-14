@@ -102,41 +102,130 @@ export async function getTranslationCredits(novelId: string): Promise<Translatio
   return (data ?? []) as TranslationCredit[];
 }
 
-export interface ReleaseItem {
-  chapter_id: string;
-  novel_id: string;
-  novel_title: string;
-  chapter_number: number;
-  chapter_title: string;
-  is_adult: boolean;
-  published_at: string;
+export interface NovelStats {
+  chapters_count: number;
+  translated_count: number;
+  rating_avg: number | null;
+  rating_count: number;
 }
 
-/** Coluna "Traduções e lançamentos": capítulos traduzidos mais recentes. */
-export async function listRecentReleases(limit = 20): Promise<ReleaseItem[]> {
+/**
+ * Métricas reais dos cards: capítulos e avaliação média.
+ * (Leituras não existem no banco ainda — sem inventar número.)
+ */
+export async function getNovelStats(
+  novelIds: string[],
+): Promise<Map<string, NovelStats>> {
+  const stats = new Map<string, NovelStats>();
+  for (const id of novelIds) {
+    stats.set(id, {
+      chapters_count: 0,
+      translated_count: 0,
+      rating_avg: null,
+      rating_count: 0,
+    });
+  }
+  const supabase = getServerSupabase();
+  if (!supabase || novelIds.length === 0) return stats;
+  const [{ data: chapters }, { data: ratings }] = await Promise.all([
+    supabase
+      .from("chapters")
+      .select("novel_id, is_translated")
+      .in("novel_id", novelIds),
+    supabase.from("ratings").select("novel_id, score").in("novel_id", novelIds),
+  ]);
+  for (const row of chapters ?? []) {
+    const entry = stats.get(row.novel_id as string);
+    if (!entry) continue;
+    entry.chapters_count += 1;
+    if (row.is_translated) entry.translated_count += 1;
+  }
+  const sums = new Map<string, number>();
+  for (const row of ratings ?? []) {
+    const entry = stats.get(row.novel_id as string);
+    if (!entry) continue;
+    entry.rating_count += 1;
+    sums.set(row.novel_id as string, (sums.get(row.novel_id as string) ?? 0) + (row.score as number));
+  }
+  for (const [id, sum] of sums) {
+    const entry = stats.get(id);
+    if (entry && entry.rating_count > 0) entry.rating_avg = sum / entry.rating_count;
+  }
+  return stats;
+}
+
+export interface ReleaseItem {
+  key: string;
+  kind: "translation" | "new_novel" | "new_chapter";
+  novel_id: string;
+  novel_title: string;
+  chapter_number: number | null;
+  chapter_title: string | null;
+  is_adult: boolean;
+  at: string;
+}
+
+/**
+ * Coluna "Traduções e lançamentos": mistura traduções recentes, obras
+ * novas e capítulos novos, do mais recente para o mais antigo.
+ */
+export async function listRecentReleases(limit = 8): Promise<ReleaseItem[]> {
   const supabase = getServerSupabase();
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from("chapters")
-    .select(
-      "id, novel_id, number, title, published_at, novels!inner(title, is_adult, published)",
-    )
-    .eq("is_translated", true)
-    .eq("novels.published", true)
-    .not("published_at", "is", null)
-    .order("published_at", { ascending: false })
-    .limit(limit);
-  if (error || !data) return [];
-  return data.map((row: Record<string, unknown>) => {
+  const [{ data: chapters }, { data: novels }] = await Promise.all([
+    supabase
+      .from("chapters")
+      .select(
+        "id, novel_id, number, title, is_translated, published_at, novels!inner(title, is_adult, published)",
+      )
+      .eq("novels.published", true)
+      .not("published_at", "is", null)
+      .order("published_at", { ascending: false })
+      .limit(limit * 2),
+    supabase
+      .from("novels")
+      .select("id, title, is_adult, created_at")
+      .eq("published", true)
+      .order("created_at", { ascending: false })
+      .limit(limit),
+  ]);
+  const items: ReleaseItem[] = [];
+  for (const row of (chapters ?? []) as Record<string, unknown>[]) {
     const novel = row.novels as { title: string; is_adult: boolean };
-    return {
-      chapter_id: row.id as string,
+    items.push({
+      key: `chapter-${row.id as string}`,
+      kind: row.is_translated ? "translation" : "new_chapter",
       novel_id: row.novel_id as string,
       novel_title: novel?.title ?? "",
       chapter_number: row.number as number,
       chapter_title: row.title as string,
       is_adult: Boolean(novel?.is_adult),
-      published_at: row.published_at as string,
-    };
-  });
+      at: row.published_at as string,
+    });
+  }
+  for (const row of novels ?? []) {
+    items.push({
+      key: `novel-${row.id as string}`,
+      kind: "new_novel",
+      novel_id: row.id as string,
+      novel_title: row.title as string,
+      chapter_number: null,
+      chapter_title: null,
+      is_adult: Boolean(row.is_adult),
+      at: row.created_at as string,
+    });
+  }
+  items.sort((a, b) => b.at.localeCompare(a.at));
+  // Uma obra recém-adicionada gera dezenas de capítulos no mesmo instante;
+  // mantém no máximo 3 itens por obra para a coluna não virar uma obra só.
+  const perNovel = new Map<string, number>();
+  const result: ReleaseItem[] = [];
+  for (const item of items) {
+    const count = perNovel.get(item.novel_id) ?? 0;
+    if (count >= 3) continue;
+    perNovel.set(item.novel_id, count + 1);
+    result.push(item);
+    if (result.length >= limit) break;
+  }
+  return result;
 }

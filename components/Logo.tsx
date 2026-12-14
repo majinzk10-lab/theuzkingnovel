@@ -1,17 +1,25 @@
 import Link from "next/link";
 
-/** Logo TKN: T azul, K vermelho, N roxo. */
+/**
+ * Logo do espaço aprovado: caixa arredondada escura com TKN colado
+ * (T azul, K vermelho, N roxo) + TheuzKing branco serif e Novel azul.
+ */
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <Link href="/" className="flex items-baseline gap-2 shrink-0" aria-label="TheuzKingNovel — início">
-      <span className="text-2xl font-black tracking-tight leading-none">
-        <span className="text-royal-blue">T</span>
-        <span className="text-royal-red">K</span>
-        <span className="text-royal-purple">N</span>
+    <Link
+      href="/"
+      className="flex shrink-0 items-center gap-2.5"
+      aria-label="TheuzKingNovel — início"
+    >
+      <span className="flex items-center rounded-lg bg-[#171722] px-2 py-1.5 text-xl font-black leading-none tracking-tighter ring-1 ring-line">
+        <span className="text-sky-400">T</span>
+        <span className="text-red-500">K</span>
+        <span className="text-violet-500">N</span>
       </span>
       {!compact && (
-        <span className="hidden sm:inline text-sm font-semibold text-white/90">
-          TheuzKingNovel
+        <span className="font-serif text-lg font-bold leading-none">
+          <span className="text-white">TheuzKing</span>
+          <span className="text-accent">Novel</span>
         </span>
       )}
     </Link>

@@ -69,33 +69,33 @@ export function Comments({ novelId }: { novelId: string }) {
   }
 
   return (
-    <section aria-label="Comentários" className="rounded-2xl border border-white/10 bg-graphite-900 p-4">
-      <h2 className="font-bold">Comentários</h2>
+    <section aria-label="Comentários" className="panel p-4">
+      <h2 className="section-title">Comentários</h2>
       <form onSubmit={submit} className="mt-3 flex gap-2">
         <input
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder="Escreva um comentário…"
           maxLength={1000}
-          className="flex-1 rounded-lg bg-graphite-800 border border-white/10 px-3 py-2 text-sm outline-none focus:border-royal-purple"
+          className="input flex-1"
         />
-        <button className="rounded-lg bg-royal-purple px-4 py-2 text-sm font-semibold">
+        <button className="btn-primary shrink-0">
           Enviar
         </button>
       </form>
       {loaded && comments.length === 0 && (
-        <p className="mt-3 text-sm text-white/55">Nenhum comentário ainda.</p>
+        <p className="mt-3 text-sm text-dim">Nenhum comentário ainda.</p>
       )}
       <ul className="mt-4 space-y-3">
         {comments.map((c) => (
           <li key={c.id} className="text-sm">
             <p className="font-medium">
               {c.username}{" "}
-              <span className="text-xs font-normal text-white/40">
+              <span className="text-xs font-normal text-dim">
                 {new Date(c.created_at).toLocaleDateString("pt-BR")}
               </span>
             </p>
-            <p className="text-white/80">{c.body}</p>
+            <p className="text-ink/90">{c.body}</p>
           </li>
         ))}
       </ul>

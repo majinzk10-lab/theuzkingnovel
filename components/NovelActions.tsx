@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { BookOpen, Heart, Languages, Star } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
 
-/** Favoritar, avaliar e traduzir a obra (em segundo plano). */
+/**
+ * Ações da obra no visual aprovado: Começar/Continuar lendo (primário),
+ * Favoritar com coração, avaliação em estrelas e painel de tradução de
+ * borda roxa com "Traduzir tudo em segundo plano".
+ */
 export function NovelActions({
   novelId,
   firstChapter,
@@ -18,6 +23,7 @@ export function NovelActions({
   const [favorite, setFavorite] = useState(false);
   const [rating, setRating] = useState(0);
   const [translating, setTranslating] = useState(false);
+  const [continueChapter, setContinueChapter] = useState<number | null>(null);
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
@@ -26,7 +32,7 @@ export function NovelActions({
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) return;
       setUserId(userData.user.id);
-      const [{ data: fav }, { data: rate }] = await Promise.all([
+      const [{ data: fav }, { data: rate }, { data: history }] = await Promise.all([
         supabase
           .from("favorites")
           .select("novel_id")
@@ -39,9 +45,17 @@ export function NovelActions({
           .eq("user_id", userData.user.id)
           .eq("novel_id", novelId)
           .maybeSingle(),
+        supabase
+          .from("reading_history")
+          .select("chapters(number)")
+          .eq("user_id", userData.user.id)
+          .eq("novel_id", novelId)
+          .maybeSingle(),
       ]);
       setFavorite(Boolean(fav));
       setRating(rate?.score ?? 0);
+      const chapter = history?.chapters as unknown as { number: number } | null;
+      if (chapter?.number) setContinueChapter(chapter.number);
     })();
   }, [novelId]);
 
@@ -112,41 +126,69 @@ export function NovelActions({
     }
   }
 
+  const readChapter = continueChapter ?? firstChapter;
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {firstChapter !== null && (
-        <Link
-          href={`/ler/${novelId}/${firstChapter}`}
-          className="rounded-full bg-white px-5 py-2.5 font-semibold text-black"
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        {readChapter !== null && (
+          <Link href={`/ler/${novelId}/${readChapter}`} className="btn-primary px-5">
+            <BookOpen className="h-4 w-4" aria-hidden />
+            {continueChapter ? `Continuar no capítulo ${continueChapter}` : "Começar a ler"}
+          </Link>
+        )}
+        <button
+          onClick={toggleFavorite}
+          aria-pressed={favorite}
+          className="btn-ghost px-4"
         >
-          Começar a ler
-        </Link>
-      )}
-      <button
-        onClick={toggleFavorite}
-        className="rounded-full border border-white/25 px-4 py-2.5 font-semibold"
-      >
-        {favorite ? "★ Na estante" : "☆ Favoritar"}
-      </button>
-      <button
-        onClick={translateAll}
-        disabled={translating}
-        className="rounded-full bg-royal-purple px-4 py-2.5 font-semibold disabled:opacity-50"
-      >
-        {translating ? "Enfileirando…" : "Traduzir tudo em segundo plano"}
-      </button>
-      <div className="flex items-center gap-1" aria-label="Sua avaliação">
-        {[1, 2, 3, 4, 5].map((stars) => (
-          <button
-            key={stars}
-            onClick={() => rate(stars)}
-            aria-label={`${stars} estrela(s)`}
-            className={`text-xl ${stars <= rating ? "text-amber-400" : "text-white/30"}`}
-          >
-            ★
-          </button>
-        ))}
+          <Heart
+            className={`h-4 w-4 ${favorite ? "fill-red-500 text-red-500" : ""}`}
+            aria-hidden
+          />
+          {favorite ? "Na estante" : "Favoritar"}
+        </button>
+        <div className="flex items-center gap-0.5" aria-label="Sua avaliação">
+          {[1, 2, 3, 4, 5].map((stars) => (
+            <button
+              key={stars}
+              onClick={() => rate(stars)}
+              aria-label={`${stars} estrela(s)`}
+              className="p-0.5"
+            >
+              <Star
+                className={`h-6 w-6 ${
+                  stars <= rating ? "fill-amber-400 text-amber-400" : "text-dim/50"
+                }`}
+                aria-hidden
+              />
+            </button>
+          ))}
+        </div>
       </div>
+
+      <section
+        aria-label="Traduzir esta obra"
+        className="rounded-2xl border border-primary/60 bg-surface p-4"
+      >
+        <h2 className="section-title flex items-center gap-2">
+          <Languages className="h-5 w-5 text-accent" aria-hidden />
+          Tradução em segundo plano
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-dim">
+          Com a sua chave NVIDIA, todos os capítulos são traduzidos em
+          sequência, com imagens geradas no mesmo trabalho — e você continua
+          navegando e lendo enquanto isso.
+        </p>
+        <button
+          onClick={translateAll}
+          disabled={translating}
+          className="btn-primary mt-3.5 w-full sm:w-auto"
+        >
+          <Languages className="h-4 w-4" aria-hidden />
+          {translating ? "Enfileirando…" : "Traduzir tudo em segundo plano"}
+        </button>
+      </section>
     </div>
   );
 }

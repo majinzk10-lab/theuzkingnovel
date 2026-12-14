@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
+import { KeyRound, Languages, Loader2 } from "lucide-react";
 import { useToast } from "./Toasts";
 
 interface CredentialStatus {
@@ -35,6 +36,9 @@ export function TranslationPanel() {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [novels, setNovels] = useState<{ id: string; title: string }[]>([]);
+  const [selectedNovel, setSelectedNovel] = useState("");
+  const [enqueueing, setEnqueueing] = useState(false);
 
   const load = useCallback(async () => {
     const supabase = getBrowserSupabase();
@@ -59,6 +63,13 @@ export function TranslationPanel() {
       .order("created_at", { ascending: true })
       .limit(300);
     setJobs((data ?? []) as unknown as JobRow[]);
+    const { data: novelRows } = await supabase
+      .from("novels")
+      .select("id, title")
+      .eq("published", true)
+      .order("updated_at", { ascending: false })
+      .limit(100);
+    setNovels((novelRows ?? []) as { id: string; title: string }[]);
   }, []);
 
   useEffect(() => {
@@ -123,19 +134,52 @@ export function TranslationPanel() {
     }
   }
 
-  const inputClass =
-    "w-full rounded-lg bg-graphite-800 border border-white/10 px-3 py-2.5 text-sm outline-none focus:border-royal-purple";
+  async function enqueueSelected() {
+    const supabase = getBrowserSupabase();
+    if (!supabase || !selectedNovel) return;
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) return;
+    setEnqueueing(true);
+    try {
+      const res = await fetch("/api/translate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.session.access_token}`,
+        },
+        body: JSON.stringify({ novelId: selectedNovel }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Falha ao enfileirar a tradução.");
+      toast(
+        json.queued > 0
+          ? `Tradução em segundo plano: ${json.queued} capítulo(s) na fila. Pode navegar e ler enquanto isso.`
+          : json.alreadyQueued > 0
+            ? `Já está na fila: ${json.alreadyQueued} capítulo(s) aguardando o tradutor.`
+            : "Nenhum capítulo pendente de tradução.",
+        "success",
+      );
+      if (json.warning) toast(json.warning, "error");
+      load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Erro ao traduzir.", "error");
+    } finally {
+      setEnqueueing(false);
+    }
+  }
+
+  const inputClass = "input";
 
   if (loggedIn === false) {
     return (
-      <div className="rounded-2xl border border-white/10 bg-graphite-900 p-6 text-center">
-        <p className="font-semibold">Entre para traduzir com sua chave NVIDIA</p>
-        <p className="mt-2 text-sm text-white/60">
+      <div className="panel p-6 text-center">
+        <p className="section-title">Entre para traduzir com sua chave NVIDIA</p>
+        <p className="mt-2 text-sm leading-relaxed text-dim">
           Cada usuário cadastra só a própria chave. O modelo é automático:
           Nemotron 3.5 Lightning traduz e o FLUX.2-klein-4B gera as imagens,
           tudo no mesmo trabalho, em segundo plano.
         </p>
-        <Link href="/entrar" className="mt-4 inline-block rounded-full bg-royal-purple px-5 py-2.5 font-semibold">
+        <Link href="/entrar" className="btn-primary mt-4">
           Entrar
         </Link>
       </div>
@@ -144,9 +188,12 @@ export function TranslationPanel() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-white/10 bg-graphite-900 p-5">
-        <h2 className="font-bold">Sua chave NVIDIA</h2>
-        <p className="mt-1 text-sm text-white/60">
+      <section className="panel p-4 sm:p-5">
+        <h2 className="section-title flex items-center gap-2">
+          <KeyRound className="h-5 w-5 text-accent" aria-hidden />
+          Passo 1 · Sua chave NVIDIA
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-dim">
           Só a chave — o modelo vai automaticamente no certo. A chave fica
           criptografada no servidor, aparece só mascarada e nunca é usada
           sem seu consentimento. Não compartilhe sua chave em chats.
@@ -157,9 +204,9 @@ export function TranslationPanel() {
               Chave ativa {status.hint}
             </span>
             {status.dailyLimit ? (
-              <span className="text-white/55">Limite: {status.dailyLimit} capítulo(s)/dia</span>
+              <span className="text-dim">Limite: {status.dailyLimit} capítulo(s)/dia</span>
             ) : null}
-            <button onClick={revoke} className="rounded-full border border-royal-red/60 text-red-300 px-4 py-1.5 font-semibold">
+            <button onClick={revoke} className="inline-flex items-center justify-center rounded-xl border border-red-500/60 px-4 py-1.5 text-sm font-semibold text-red-300 hover:bg-red-500/10">
               Revogar chave
             </button>
           </div>
@@ -185,7 +232,7 @@ export function TranslationPanel() {
             placeholder="Limite diário de capítulos (opcional)"
             className={inputClass}
           />
-          <label className="flex items-start gap-3 text-sm text-white/75">
+          <label className="flex items-start gap-3 text-sm text-ink/85">
             <input
               type="checkbox"
               checked={consent}
@@ -196,19 +243,84 @@ export function TranslationPanel() {
             Consinto com o uso da minha chave NVIDIA nas traduções e imagens que
             eu pedir, até eu revogar. Entendo que o consumo/limite é da minha conta NVIDIA.
           </label>
-          <button disabled={busy} className="rounded-lg bg-royal-purple px-5 py-2.5 font-semibold disabled:opacity-50">
-            {busy ? "Salvando…" : "Salvar chave"}
+          <button disabled={busy} className="btn-primary">
+            {busy ? "Salvando…" : status?.configured ? "Trocar chave" : "Salvar chave"}
           </button>
         </form>
       </section>
 
-      <section className="rounded-2xl border border-white/10 bg-graphite-900 p-5">
-        <h2 className="font-bold">Sua fila de tradução</h2>
-        <p className="mt-1 text-sm text-white/60">
+      <section className="panel p-4 sm:p-5">
+        <h2 className="section-title flex items-center gap-2">
+          <Languages className="h-5 w-5 text-accent" aria-hidden />
+          Passo 2 · Escolher a obra e traduzir tudo
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-dim">
+          Todos os capítulos pendentes entram na fila e são traduzidos em
+          sequência, com imagens no mesmo trabalho.
+        </p>
+        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+          <select
+            value={selectedNovel}
+            onChange={(e) => setSelectedNovel(e.target.value)}
+            aria-label="Obra para traduzir"
+            className="input flex-1"
+          >
+            <option value="">Escolha uma obra…</option>
+            {novels.map((novel) => (
+              <option key={novel.id} value={novel.id}>
+                {novel.title}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={enqueueSelected}
+            disabled={enqueueing || !selectedNovel}
+            className="btn-primary shrink-0"
+          >
+            {enqueueing ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Languages className="h-4 w-4" aria-hidden />
+            )}
+            {enqueueing ? "Enfileirando…" : "Traduzir tudo em segundo plano"}
+          </button>
+        </div>
+        {novels.length === 0 && (
+          <p className="mt-3 text-sm text-dim">
+            Nenhuma obra publicada ainda.{" "}
+            <Link href="/adicionar" className="font-semibold text-accent hover:underline">
+              Adicione uma pelo EPUB
+            </Link>
+            .
+          </p>
+        )}
+      </section>
+
+      <section className="panel p-4 sm:p-5">
+        <h2 className="section-title">Sua fila de tradução</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-dim">
           A tradução roda em segundo plano: navegue e leia enquanto sua obra traduz.
         </p>
+        {jobs.length > 0 && (
+          <div className="mt-4 grid grid-cols-4 gap-2 text-center">
+            {[
+              {
+                label: "Prontos",
+                value: jobs.filter((j) => ["completed", "published"].includes(j.status)).length,
+              },
+              { label: "Traduzindo", value: jobs.filter((j) => j.status === "processing").length },
+              { label: "Na fila", value: jobs.filter((j) => j.status === "queued").length },
+              { label: "Com erro", value: jobs.filter((j) => j.status === "failed").length },
+            ].map((counter) => (
+              <div key={counter.label} className="rounded-xl border border-line bg-surface2 px-2 py-3">
+                <p className="text-lg font-black leading-none">{counter.value}</p>
+                <p className="mt-1 text-[11px] font-medium text-dim">{counter.label}</p>
+              </div>
+            ))}
+          </div>
+        )}
         {jobs.length === 0 ? (
-          <p className="mt-3 text-sm text-white/55">Nenhum trabalho ainda.</p>
+          <p className="mt-3 text-sm text-dim">Nenhum trabalho ainda. Escolha uma obra no Passo 2 para começar.</p>
         ) : (
           <>
             {(() => {
@@ -237,13 +349,13 @@ export function TranslationPanel() {
                       "Tradutor livre."
                     )}
                   </p>
-                  <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                  <div className="h-2 overflow-hidden rounded-full bg-surface2">
                     <div
-                      className="h-full rounded-full bg-royal-purple transition-all duration-700"
+                      className="h-full rounded-full bg-primary transition-all duration-700"
                       style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }}
                     />
                   </div>
-                  <p className="text-xs text-white/55">
+                  <p className="text-xs text-dim">
                     {done} de {total} capítulo(s) prontos · {queued} na fila
                     {failed > 0 ? ` · ${failed} com erro` : ""}
                     {hasActive ? " · atualizando ao vivo" : ""}
@@ -272,7 +384,7 @@ export function TranslationPanel() {
                             ? "bg-amber-500/15 text-amber-300"
                             : job.status === "failed"
                               ? "bg-red-500/15 text-red-300"
-                              : "bg-white/10 text-white/60"
+                              : "bg-surface2 text-dim"
                       }`}
                     >
                       {job.status === "processing"

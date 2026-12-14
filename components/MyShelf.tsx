@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
+import { NovelCover } from "./NovelCard";
 
 interface ShelfItem {
   novel_id: string;
   title: string;
+  author: string | null;
   cover_url: string | null;
+  genres: string[];
   is_adult: boolean;
 }
 
@@ -33,20 +36,24 @@ export function MyShelf() {
       setLoggedIn(true);
       const { data } = await supabase
         .from("favorites")
-        .select("novel_id, novels(title, cover_url, is_adult)")
+        .select("novel_id, novels(title, author, cover_url, genres, is_adult)")
         .eq("user_id", userData.user.id)
         .order("created_at", { ascending: false });
       setItems(
         (data ?? []).map((row: Record<string, unknown>) => {
           const novel = row.novels as {
             title: string;
+            author: string | null;
             cover_url: string | null;
+            genres: string[];
             is_adult: boolean;
           } | null;
           return {
             novel_id: row.novel_id as string,
             title: novel?.title ?? "Obra",
+            author: novel?.author ?? null,
             cover_url: novel?.cover_url ?? null,
+            genres: novel?.genres ?? [],
             is_adult: Boolean(novel?.is_adult),
           };
         }),
@@ -55,39 +62,35 @@ export function MyShelf() {
   }, []);
 
   return (
-    <section aria-label="Minha estante" className="rounded-2xl border border-white/10 bg-graphite-900 p-4">
-      <h2 className="font-bold">Minha estante</h2>
+    <section aria-label="Minha estante" className="panel p-4">
+      <h2 className="section-title">Minha estante</h2>
       {loggedIn === false && (
-        <p className="mt-2 text-sm text-white/60">
-          <Link href="/entrar" className="text-royal-purple hover:underline">Entre</Link>{" "}
-          para ver seus favoritos e continuar de onde parou.
+        <p className="mt-2 text-sm text-dim">
+          <Link href="/entrar" className="font-semibold text-accent hover:underline">Entre</Link>{" "}
+          para ver seus favoritos, histórico e marcadores.
         </p>
       )}
       {items !== null && loggedIn && items.length === 0 && (
-        <p className="mt-2 text-sm text-white/60">
+        <p className="mt-2 text-sm text-dim">
           Nenhum favorito ainda. Abra uma novel e toque em “Favoritar”.
         </p>
       )}
       {items && items.length > 0 && (
-        <div className="mt-3 grid grid-cols-3 sm:grid-cols-6 gap-3">
+        <div className="mt-3 grid grid-cols-3 gap-x-3.5 gap-y-5 sm:grid-cols-6">
           {items.map((item) => (
             <Link key={item.novel_id} href={`/obra/${item.novel_id}`} className="block">
-              <div className="relative aspect-[3/4] rounded-lg overflow-hidden bg-graphite-700">
-                {item.cover_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={item.cover_url}
-                    alt=""
-                    loading="lazy"
-                    className={`h-full w-full object-cover ${item.is_adult ? "blur-md scale-110" : ""}`}
-                  />
-                ) : (
-                  <div className="h-full w-full flex items-center justify-center p-2 text-center text-xs font-bold text-white/70">
-                    {item.title}
-                  </div>
-                )}
-              </div>
-              <p className="mt-1 text-xs font-medium line-clamp-2">{item.title}</p>
+              <NovelCover
+                novel={{
+                  title: item.title,
+                  author: item.author,
+                  cover_url: item.cover_url,
+                  genres: item.genres,
+                  is_adult: item.is_adult,
+                }}
+              />
+              <p className="mt-2 line-clamp-2 text-[13px] font-semibold leading-snug">
+                {item.title}
+              </p>
             </Link>
           ))}
         </div>

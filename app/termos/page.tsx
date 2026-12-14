@@ -1,7 +1,7 @@
 export default function TermosPage() {
   return (
-    <article className="prose-invert max-w-3xl space-y-4 text-sm leading-relaxed text-white/80">
-      <h1 className="text-xl font-black text-white">Termos de uso</h1>
+    <article className="prose-invert max-w-3xl space-y-4 text-sm leading-relaxed text-ink/90">
+      <h1 className="page-title">Termos de uso</h1>
       <p>
         O TheuzKingNovel é uma plataforma de leitura gratuita e tradução
         comunitária de novels. Ao usar o site, você concorda com estes termos.
@@ -39,7 +39,7 @@ export default function TermosPage() {
         É proibido spam, assédio, tentativa de invadir contas ou chaves de
         outros usuários, e qualquer uso que prejudique o site ou a comunidade.
       </p>
-      <p className="text-white/50">
+      <p className="text-dim">
         Estes termos são um modelo inicial e devem ser revisados pelo
         responsável pelo site antes da divulgação pública.
       </p>

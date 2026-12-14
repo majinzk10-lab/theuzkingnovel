@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { Header } from "@/components/Header";
-import { BottomNav } from "@/components/BottomNav";
+import { Shell } from "@/components/Shell";
 import { ToastProvider } from "@/components/Toasts";
 
 export const metadata: Metadata = {
@@ -16,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b0d12",
+  themeColor: "#121218",
   width: "device-width",
   initialScale: 1,
 };
@@ -26,9 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR">
       <body>
         <ToastProvider>
-          <Header />
-          <main className="mx-auto max-w-5xl px-3 pb-24 pt-4">{children}</main>
-          <BottomNav />
+          <Shell>{children}</Shell>
         </ToastProvider>
       </body>
     </html>
