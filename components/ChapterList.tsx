@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Languages } from "lucide-react";
+import { getBrowserSupabase } from "@/lib/supabase/client";
+import { useToast } from "./Toasts";
 
 export interface ChapterListItem {
   id: string;
@@ -19,16 +21,57 @@ export function ChapterList({
   novelId: string;
   chapters: ChapterListItem[];
 }) {
+  const toast = useToast();
   const [showAll, setShowAll] = useState(false);
+  const [translatingId, setTranslatingId] = useState<string | null>(null);
+
+  // Traduzir um capítulo específico (o botão da obra traduz todos).
+  async function translateOne(chapter: ChapterListItem) {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) {
+      toast("Entre na sua conta e cadastre sua chave para traduzir.", "error");
+      return;
+    }
+    setTranslatingId(chapter.id);
+    try {
+      const res = await fetch("/api/translate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.session.access_token}`,
+        },
+        body: JSON.stringify({ novelId, chapterIds: [chapter.id] }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Falha ao enfileirar a tradução.");
+      toast(
+        json.queued > 0
+          ? `Capítulo ${chapter.number} na fila de tradução.`
+          : json.alreadyQueued > 0
+            ? `Capítulo ${chapter.number} já está na fila.`
+            : "Nada para traduzir neste capítulo.",
+        "success",
+      );
+      if (json.translatorWoken === false && json.translatorWakeReason) {
+        toast(`Tradutor não acordou na hora. Motivo: ${json.translatorWakeReason}`, "error");
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Erro ao traduzir.", "error");
+    } finally {
+      setTranslatingId(null);
+    }
+  }
   const visible = showAll ? chapters : chapters.slice(0, 40);
   return (
     <>
       <ol className="panel divide-y divide-line/70 overflow-hidden">
         {visible.map((chapter) => (
-          <li key={chapter.id}>
+          <li key={chapter.id} className="flex items-center gap-2 pr-3 hover:bg-surface2">
             <Link
               href={`/ler/${novelId}/${chapter.number}`}
-              className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-surface2"
+              className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-sm"
             >
               <span className="min-w-0 truncate">
                 <span className="mr-2 text-dim">{chapter.number}</span>
@@ -44,6 +87,17 @@ export function ChapterList({
                 {chapter.is_translated ? "Traduzido" : "Original"}
               </span>
             </Link>
+            {!chapter.is_translated && (
+              <button
+                onClick={() => translateOne(chapter)}
+                disabled={translatingId === chapter.id}
+                className="flex shrink-0 items-center gap-1 rounded-full border border-accent/50 px-2.5 py-1 text-[11px] font-semibold text-accent disabled:opacity-50"
+                aria-label={`Traduzir capítulo ${chapter.number}`}
+              >
+                <Languages className="h-3.5 w-3.5" aria-hidden />
+                {translatingId === chapter.id ? "Enfileirando…" : "Traduzir"}
+              </button>
+            )}
           </li>
         ))}
       </ol>
