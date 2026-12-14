@@ -14,9 +14,8 @@ on:
 # cada uma traduzindo capítulos diferentes da fila ao mesmo tempo,
 # sempre com a chave NVIDIA de quem pediu/doou. A reivindicação de
 # capítulo é atômica no banco: nenhuma máquina repete o trabalho da outra.
-concurrency:
-  group: tradutor
-  cancel-in-progress: false
+# Sem trava de concorrência: rodadas novas entram junto e as máquinas
+# reivindicam capítulos diferentes no banco, sem repetir trabalho.
 
 permissions:
   actions: write
