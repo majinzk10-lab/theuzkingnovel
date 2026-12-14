@@ -357,6 +357,29 @@ export function TranslationPanel() {
     }
   }
 
+  async function retryFailed() {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) return;
+    const res = await fetch("/api/translate/retry-failed", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.session.access_token}` },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast(json.error ?? "Falha ao recolocar na fila.", "error");
+      return;
+    }
+    toast(
+      json.requeued > 0
+        ? `${json.requeued} capítulo(s) com erro de volta na fila.`
+        : "Nenhum capítulo com erro.",
+      "success",
+    );
+    load();
+  }
+
   if (loggedIn === false) {
     return (
       <div className="panel p-6 text-center">
@@ -526,6 +549,26 @@ export function TranslationPanel() {
                     {failed > 0 ? ` · ${failed} com erro` : ""}
                     {hasActive ? " · atualizando ao vivo" : ""}
                   </p>
+                  {failed > 0 && (
+                    <div className="space-y-2">
+                      {(() => {
+                        const errors = jobs
+                          .filter((j) => j.status === "failed" && j.error)
+                          .map((j) => j.error as string);
+                        const counts = new Map<string, number>();
+                        for (const e of errors) counts.set(e, (counts.get(e) ?? 0) + 1);
+                        const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+                        return top ? (
+                          <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+                            Motivo mais comum ({top[1]}x): {top[0]}
+                          </p>
+                        ) : null;
+                      })()}
+                      <button onClick={retryFailed} className="btn-ghost text-sm">
+                        Recolocar os com erro na fila
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -533,7 +576,7 @@ export function TranslationPanel() {
               {[...jobs]
                 .sort((a, b) => {
                   const rank = (j: JobRow) =>
-                    j.status === "processing" ? 0 : j.status === "queued" ? 1 : 2;
+                    j.status === "processing" ? 0 : j.status === "failed" ? 1 : j.status === "queued" ? 2 : 3;
                   return rank(a) - rank(b);
                 })
                 .slice(0, 60)
