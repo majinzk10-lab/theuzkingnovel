@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
 
 /**
- * Importação de obra já parseada no navegador (EPUB de texto ou .txt).
+ * Importação de obra já parseada no navegador (EPUB de texto).
  * Declaração de direitos é obrigatória: só obras próprias, licenciadas,
  * autorizadas ou em domínio público.
  */

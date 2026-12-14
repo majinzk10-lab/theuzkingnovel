@@ -381,7 +381,7 @@ Marque item a item antes de divulgar o site:
       idade definida nos termos. Confira se provedores usados (hospedagem,
       e-mail, IA) permitem esse tipo de conteúdo nas condições deles.
 - [ ] **Guia do usuário** no site explicando e exemplificando: criar conta,
-      importar EPUB/`.txt`, cadastrar a própria chave NVIDIA, traduzir,
+      importar EPUB, cadastrar a própria chave NVIDIA, traduzir,
       biblioteca/continuar lendo, categorias e ranking.
 - [ ] Nenhuma obra de teste protegida publicada “só para encher o site”.
       Sem conteúdo real, o site mostra estado vazio — sem dados falsos.
@@ -396,7 +396,7 @@ Marque item a item antes de divulgar o site:
       desenvolvedor/IA). Conferir: tradução substitui o original, segue em
       sequência, imagens vêm embutidas no mesmo ato, avisos aparecem uma
       vez com X para fechar.
-- [ ] Testar importação **EPUB** (com e sem capa/sinopse) e **`.txt`**.
+- [ ] Testar importação **EPUB** (com e sem capa/sinopse).
 - [ ] Testar criar conta, confirmar e-mail, recuperar senha, sair e entrar
       de novo — no domínio final, com HTTPS.
 - [ ] Testar no celular (PWA): instalar, barra inferior (Início, Biblioteca,

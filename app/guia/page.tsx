@@ -22,7 +22,7 @@ const STEPS = [
   },
   {
     title: "4. Adicione uma obra (só novels)",
-    body: "Em Adicionar, envie um EPUB de novel em texto ou um arquivo .txt. O site detecta os capítulos, mostra a prévia e pede a declaração de direitos: só obras próprias, licenciadas, autorizadas ou em domínio público. EPUB só de imagens (mangá/manhwa) é recusado.",
+    body: "Em Adicionar, envie um EPUB de novel em texto. O site detecta os capítulos, mostra a prévia e pede a declaração de direitos: só obras próprias, licenciadas, autorizadas ou em domínio público. EPUB só de imagens (mangá/manhwa) é recusado.",
     href: "/adicionar",
     cta: "Adicionar novel",
   },

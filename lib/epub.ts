@@ -6,7 +6,7 @@ import JSZip from "jszip";
  * (título/autor/sinopse/capa) e capítulos em texto a partir dos
  * arquivos XHTML do spine; EPUB só de imagens (mangá) é recusado.
  * EPUBs com DRM ou estrutura muito fora do padrão podem falhar —
- * nesses casos o usuário pode importar o .txt.
+ * nesses casos o usuário deve usar outro EPUB em texto.
  */
 
 export interface EpubChapter {
@@ -126,7 +126,7 @@ export async function parseEpub(file: File): Promise<EpubImportResult> {
     throw new Error(
       imageCount > 0
         ? "Este EPUB parece ser só de imagens (mangá/manhwa). O TheuzKingNovel é só de novels em texto."
-        : "Não encontrei capítulos em texto neste EPUB. Verifique o arquivo ou importe o .txt.",
+        : "Não encontrei capítulos em texto neste EPUB. Verifique o arquivo e tente outro EPUB em texto.",
     );
   }
 

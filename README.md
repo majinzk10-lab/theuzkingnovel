@@ -7,7 +7,7 @@ autorizadas pelo detentor dos direitos ou em domínio público.
 > Mangás e manhwas **não** fazem parte do projeto. O foco é texto: novels.
 
 A ideia central: cada pessoa tem sua própria conta (usuário e senha
-individuais), importa uma obra (EPUB ou `.txt`), e a tradução para pt-BR é
+individuais), importa uma obra (EPUB), e a tradução para pt-BR é
 feita com a **chave NVIDIA API do próprio usuário** — ninguém compartilha
 chave com ninguém, e a chave nunca deve ser colada em chat, issue ou commit.
 As imagens geradas por IA (capa e ilustrações em trechos importantes dos
@@ -20,7 +20,7 @@ fica salvo para todos os leitores, sem precisar gerar de novo.
   Barra inferior com Início, Biblioteca, Pesquisar e Adicionar; Ajustes e
   Tradução ficam no menu de três pontinhos no canto superior.
 - **Biblioteca pessoal** — continuar a última obra de onde parou.
-- **Importação** — obras via arquivo EPUB ou `.txt`. Quando o EPUB não traz
+- **Importação** — obras via arquivo EPUB. Quando o EPUB não traz
   capa ou sinopse, elas podem ser geradas por IA (a capa traz o nome da obra
   na imagem).
 - **Tradução em segundo plano** — ao apertar para traduzir, a tradução roda
@@ -73,7 +73,7 @@ theuzkingnovel-public/
 │   ├── (public)/         #   Início, obra, capítulo, pesquisa, categorias
 │   ├── (auth)/           #   Entrar / criar conta
 │   ├── biblioteca/       #   Biblioteca pessoal e "continuar lendo"
-│   ├── adicionar/        #   Importação EPUB / .txt
+│   ├── adicionar/        #   Importação EPUB
 │   ├── ajustes/          #   Conta, chave NVIDIA, preferências do leitor
 │   └── api/              #   Route handlers (fila, status, webhooks internos)
 ├── components/           # Componentes de UI reutilizáveis (leitor, cards, menus)
@@ -81,7 +81,7 @@ theuzkingnovel-public/
 │   ├── supabase/         #   Clientes Supabase (navegador e servidor)
 │   ├── queue/            #   Fila BullMQ (produtor) e tipos de job
 │   ├── nvidia/           #   Chamadas de tradução e imagem à NVIDIA API
-│   ├── epub/             #   Leitura/parse de EPUB e .txt
+│   ├── epub/             #   Leitura/parse de EPUB
 │   └── crypto/           #   Criptografia das chaves dos usuários em repouso
 ├── supabase/
 │   └── migrations/       # SQL versionado (começando por 0001_init.sql)

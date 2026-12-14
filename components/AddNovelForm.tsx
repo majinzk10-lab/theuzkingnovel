@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { parseEpub, type EpubImportResult } from "@/lib/epub";
-import { splitTxtIntoChapters, type TxtImportResult } from "@/lib/txt-import";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { GENRES } from "@/lib/types";
 import { useToast } from "./Toasts";
@@ -14,10 +13,10 @@ interface Parsed {
   language?: string;
   coverDataUrl?: string;
   chapters: { number: number; title: string; text: string }[];
-  format: "epub" | "txt";
+  format: "epub";
 }
 
-/** Adicionar novel via EPUB de texto ou .txt, com prévia e declaração de direitos. */
+/** Adicionar novel via EPUB de texto, com prévia e declaração de direitos. */
 export function AddNovelForm() {
   const toast = useToast();
   const [parsed, setParsed] = useState<Parsed | null>(null);
@@ -40,15 +39,8 @@ export function AddNovelForm() {
         setAuthor(result.author ?? "");
         setSynopsis(result.synopsis ?? "");
         toast(`EPUB lido: ${result.chapters.length} capítulo(s) em texto.`, "success");
-      } else if (/\.txt$/i.test(file.name)) {
-        const result: TxtImportResult = splitTxtIntoChapters(await file.text());
-        if (result.chapters.length === 0) throw new Error("Nenhum capítulo encontrado no .txt.");
-        setParsed({ ...result, format: "txt" });
-        setTitle(result.title ?? file.name.replace(/\.txt$/i, ""));
-        setAuthor(result.author ?? "");
-        toast(`Arquivo lido: ${result.chapters.length} capítulo(s) detectado(s).`, "success");
       } else {
-        throw new Error("Envie um arquivo .epub (novel em texto) ou .txt.");
+        throw new Error("Envie um arquivo .epub de novel em texto.");
       }
     } catch (err) {
       toast(err instanceof Error ? err.message : "Falha ao ler o arquivo.", "error");
@@ -60,7 +52,7 @@ export function AddNovelForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!parsed) {
-      toast("Escolha primeiro o arquivo EPUB ou .txt.", "error");
+      toast("Escolha primeiro o arquivo EPUB.", "error");
       return;
     }
     const supabase = getBrowserSupabase();
@@ -113,14 +105,14 @@ export function AddNovelForm() {
       <div className="rounded-2xl border border-dashed border-white/20 bg-graphite-900 p-5 text-center">
         <p className="font-semibold">Só novels em texto</p>
         <p className="mt-1 text-sm text-white/60">
-          Envie um EPUB de novel em texto ou um arquivo .txt. EPUB só de imagens
+          Envie um EPUB de novel em texto. EPUB só de imagens
           (mangá/manhwa) é recusado.
         </p>
         <label className="mt-4 inline-block cursor-pointer rounded-full bg-white px-5 py-2.5 font-semibold text-black">
-          {busy ? "Lendo arquivo…" : "Escolher EPUB ou .txt"}
+          {busy ? "Lendo arquivo…" : "Escolher EPUB"}
           <input
             type="file"
-            accept=".epub,.txt"
+            accept=".epub,application/epub+zip"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
