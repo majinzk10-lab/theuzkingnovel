@@ -55,10 +55,12 @@ export const IMAGE_PROVIDER_LABEL: Record<Provider, string> = {
 function CredentialForm({
   provider,
   status,
+  keys = [],
   onChanged,
 }: {
   provider: Provider;
   status: CredentialStatus | null;
+  keys?: { id: string; provider: string; hint: string }[];
   onChanged: () => void;
 }) {
   const toast = useToast();
@@ -109,7 +111,7 @@ function CredentialForm({
     }
   }
 
-  async function revoke() {
+  async function revoke(id?: string) {
     const token = await sessionToken();
     if (!token) return;
     const res = await fetch("/api/credentials", {
@@ -118,7 +120,7 @@ function CredentialForm({
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ provider }),
+      body: JSON.stringify({ provider, id }),
     });
     if (res.ok) {
       toast(`Chave ${label} revogada. Nenhuma tradução nova usará essa API.`, "success");
@@ -133,20 +135,25 @@ function CredentialForm({
         {PROVIDER_INFO[provider].detail} Só a chave — o modelo vai
         automaticamente no certo, criptografada e só mascarada na tela.
       </p>
-      {status?.configured ? (
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-          <span className="rounded-full bg-emerald-500/15 text-emerald-300 px-3 py-1.5 font-medium">
-            Chave ativa {status.hint}
-          </span>
-          {status.dailyLimit ? (
-            <span className="text-dim">Limite: {status.dailyLimit} capítulo(s)/dia</span>
-          ) : null}
-          <button
-            onClick={revoke}
-            className="inline-flex items-center justify-center rounded-xl border border-red-500/60 px-4 py-1.5 text-sm font-semibold text-red-300 hover:bg-red-500/10"
-          >
-            Revogar chave
-          </button>
+      {keys.length > 0 ? (
+        <div className="mt-3 space-y-2 text-sm">
+          <p className="text-dim">
+            {keys.length} chave(s) ativa(s) — ilimitadas, doando para a fila
+            da comunidade:
+          </p>
+          {keys.map((k) => (
+            <div key={k.id} className="flex flex-wrap items-center gap-3">
+              <span className="rounded-full bg-emerald-500/15 text-emerald-300 px-3 py-1.5 font-medium">
+                Chave ativa {k.hint}
+              </span>
+              <button
+                onClick={() => revoke(k.id)}
+                className="inline-flex items-center justify-center rounded-xl border border-red-500/60 px-4 py-1.5 text-sm font-semibold text-red-300 hover:bg-red-500/10"
+              >
+                Revogar esta
+              </button>
+            </div>
+          ))}
         </div>
       ) : (
         <p className="mt-3 text-sm text-amber-300">Nenhuma chave {label} ativa.</p>
@@ -179,15 +186,15 @@ function CredentialForm({
             required
             className="mt-0.5 h-4 w-4"
           />
-          Consinto com o uso da minha chave {label} nas traduções e imagens
-          que eu pedir, até eu revogar. Entendo que o consumo/limite é da
-          minha conta {label}.
+          Consinto com o uso da minha chave {label} nas minhas traduções
+          e, como doação, nas de outras novels da fila da comunidade, até
+          eu revogar. Entendo que o consumo/limite é da minha conta {label}.
         </label>
         <button disabled={busy} className="btn-primary">
           {busy
             ? "Salvando…"
-            : status?.configured
-              ? `Trocar chave ${label}`
+            : keys.length > 0
+              ? `Adicionar outra chave ${label}`
               : `Salvar chave ${label}`}
         </button>
       </form>
@@ -245,6 +252,7 @@ export function TranslationPanel() {
   const [provider, setProvider] = useState<Provider>("nvidia");
   const [imageProvider, setImageProvider] = useState<Provider>("nvidia");
   const [jobs, setJobs] = useState<JobRow[]>([]);
+  const [keys, setKeys] = useState<{ id: string; provider: string; hint: string }[]>([]);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [novels, setNovels] = useState<{ id: string; title: string }[]>([]);
   const [selectedNovel, setSelectedNovel] = useState("");
@@ -268,6 +276,7 @@ export function TranslationPanel() {
     if (res.ok) {
       const json = await res.json();
       if (json.providers) setStatuses(json.providers);
+      if (json.keys) setKeys(json.keys);
     }
     const { data } = await supabase
       .from("translation_jobs")
@@ -422,8 +431,8 @@ export function TranslationPanel() {
           consentimento. Não compartilhe suas chaves em chats.
         </p>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <CredentialForm provider="nvidia" status={statuses.nvidia} onChanged={load} />
-          <CredentialForm provider="gemini" status={statuses.gemini} onChanged={load} />
+          <CredentialForm provider="nvidia" status={statuses.nvidia} keys={keys.filter((k) => k.provider === "nvidia")} onChanged={load} />
+          <CredentialForm provider="gemini" status={statuses.gemini} keys={keys.filter((k) => k.provider === "gemini")} onChanged={load} />
         </div>
       </section>
 
@@ -591,12 +600,21 @@ export function TranslationPanel() {
                 .slice(0, 60)
                 .map((job) => (
                   <li key={job.id} className="flex items-baseline justify-between gap-3">
-                    <span className="truncate">
+                    <span className="min-w-0">
+                      <span className="block truncate">
                       {job.novels?.title ?? "Obra"} · capítulo {job.chapters?.number ?? "?"}
                       {job.provider ? ` · ${PROVIDER_LABEL[job.provider as Provider] ?? job.provider}` : ""}
                       {job.image_provider && job.image_provider !== job.provider
                         ? ` + imagens ${IMAGE_PROVIDER_LABEL[job.image_provider as Provider] ?? job.image_provider}`
                         : ""}
+                      </span>
+                      {job.error && job.status !== "published" && (
+                        <span className="block truncate text-xs text-amber-300">
+                          {job.status === "queued"
+                            ? `Esperando: ${job.error}`
+                            : job.error}
+                        </span>
+                      )}
                     </span>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${

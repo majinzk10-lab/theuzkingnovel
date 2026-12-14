@@ -146,7 +146,23 @@ export async function translateChapterWith(
     });
   }
 
-  const remaining = findNonPortugueseParagraphs(result.join("\n\n"));
+  const fullText = result.join("\n\n");
+  // Recusa/resumo do modelo nunca é publicado como tradução.
+  if (
+    /não posso (fornecer|traduzir|reproduzir)|resumo geral dos acontecimentos|devido a restrições de direitos autorais/i.test(
+      fullText,
+    )
+  ) {
+    throw new Error(
+      "O modelo recusou traduzir e devolveu um resumo. Capítulo não publicado; tente de novo.",
+    );
+  }
+  if (fullText.length < originalText.length * 0.35) {
+    throw new Error(
+      "Tradução muito curta comparada ao original (possível resumo/recusa). Capítulo não publicado.",
+    );
+  }
+  const remaining = findNonPortugueseParagraphs(fullText);
   if (remaining.length > 0) {
     throw new Error(
       `Tradução incompleta: ${remaining.length} parágrafo(s) continuam em outra língua ` +

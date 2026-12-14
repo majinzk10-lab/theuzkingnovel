@@ -60,7 +60,8 @@ export async function processTranslationJob(jobId: string): Promise<void> {
   if (jobError || !job) throw new Error(`Job ${jobId} não encontrado.`);
   const j = job as JobRow;
   // Jobs antigos (antes do Gemini) não têm provider: são NVIDIA.
-  const provider: Provider = isProvider(j.provider) ? j.provider : "nvidia";
+  // Capítulos são sempre NVIDIA (Gemini só capa/sinopse).
+  const provider: Provider = "nvidia";
   // Imagens: provedor separado (ex.: traduz Gemini + ilustra FLUX/NVIDIA).
   // Job antigo sem image_provider: FLUX/NVIDIA, como sempre foi.
   const imageProvider: Provider = isProvider(j.image_provider)
@@ -82,13 +83,19 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       await Promise.all([
         supabase.from("chapters").select("*").eq("id", j.chapter_id).maybeSingle(),
         supabase.from("novels").select("*").eq("id", j.novel_id).maybeSingle(),
+        // Pool de doação: todas as chaves NVIDIA consentidas e ativas.
+        // A de quem pediu vem primeiro; depois a menos usada recentemente.
         supabase
           .from("api_credentials")
           .select("*")
-          .eq("user_id", j.user_id)
-          .in("provider", [provider, imageProvider]),
+          .eq("provider", "nvidia")
+          .eq("consent", true)
+          .is("revoked_at", null)
+          .order("last_used_at", { ascending: true, nullsFirst: true }),
       ]);
-    const credential = (credentialRows ?? []).find((c) => c.provider === provider);
+    const pool = credentialRows ?? [];
+    const credential =
+      pool.find((c) => c.user_id === j.user_id) ?? pool[0];
     const imageCredential = (credentialRows ?? []).find(
       (c) => c.provider === imageProvider,
     );
@@ -96,7 +103,9 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     if (!chapter) throw new Error("Capítulo não encontrado.");
     if (!novel) throw new Error("Obra não encontrada.");
     if (!credential) {
-      throw new Error(`Cadastre sua chave ${label} em Tradução para traduzir.`);
+      throw new Error(
+        `Nenhuma chave ${label} disponível: cadastre a sua em Tradução ou aguarde um doador.`,
+      );
     }
     if (!credential.consent) {
       throw new Error(`É preciso consentir com o uso da sua chave ${label}.`);
@@ -111,7 +120,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       const { count } = await supabase
         .from("contributions")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", j.user_id)
+        .eq("user_id", credential.user_id)
         .eq("provider", provider)
         .gte("created_at", since.toISOString());
       if ((count ?? 0) >= credential.daily_limit) {
@@ -124,6 +133,10 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     }
 
     const apiKey = decryptSecret(credential.encrypted_key as string);
+    await supabase
+      .from("api_credentials")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("id", credential.id);
 
     const { data: glossaryRows } = await supabase
       .from("glossaries")
@@ -156,7 +169,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
         translated_text: translatedText,
         is_translated: true,
         language_status: "published",
-        translated_by: j.user_id,
+        translated_by: credential.user_id,
         translated_with: provider,
         char_count: translatedText.length,
         published_at: chapter.published_at ?? now,
@@ -175,7 +188,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     }
 
     await supabase.from("contributions").insert({
-      user_id: j.user_id,
+      user_id: credential.user_id,
       kind: "translation",
       chapters_count: 1,
       chars_count: translatedText.length,
