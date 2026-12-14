@@ -214,8 +214,10 @@ em segundo plano. É isso que permite navegar/ler enquanto a obra traduz.
 4. Em **Environment Variables**, cadastre **todas** as variáveis da seção 5
    (ambiente **Production**; se quiser, valores separados para **Preview**).
    Variável faltando = funcionalidade quebrada ou “configuração pendente”.
-   Os nomes são sensíveis a maiúsculas: cadastre exatamente como na seção 5
-   (ex.: `NEXT_PUBLIC_SUPABASE_URL`, nunca em minúsculas). No Supabase atual,
+   Os nomes públicos são sensíveis a maiúsculas: cadastre exatamente como na
+   seção 5 (ex.: `NEXT_PUBLIC_SUPABASE_URL`, nunca em minúsculas). As
+   variáveis só do servidor também são aceitas em minúsculas pelo código,
+   mas o padrão continua sendo maiúsculas. No Supabase atual,
    a **publishable key** (`sb_publishable_...`) entra em
    `NEXT_PUBLIC_SUPABASE_ANON_KEY` e a **secret key** (`sb_secret_...`) em
    `SUPABASE_SERVICE_ROLE_KEY`. Depois de cadastrar ou corrigir variáveis,
