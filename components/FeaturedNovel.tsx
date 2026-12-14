@@ -55,7 +55,7 @@ export function FeaturedNovel({ fallback }: { fallback: Novel | null }) {
           Destaque
         </span>
         <h1 className="mt-3 font-serif text-2xl font-bold leading-tight">
-          Novels traduzidas pela comunidade, com imagens geradas por IA
+          Novels traduzidas pela comunidade, capítulo completo em português
         </h1>
         <p className="mt-2 line-clamp-2 text-sm text-dim">
           Só obras próprias, licenciadas, autorizadas ou em domínio público.

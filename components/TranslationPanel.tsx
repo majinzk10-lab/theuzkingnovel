@@ -38,7 +38,7 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
   nvidia: {
     placeholder: "Cole sua chave da NVIDIA API (nvapi-…)",
     detail:
-      "Nemotron 3.5 Lightning traduz e o FLUX.2-klein-4B gera as imagens (inclusive +18).",
+      "Nemotron 3.5 Lightning traduz os capítulos completos, sem imagens.",
   },
   gemini: {
     placeholder: "Cole sua chave da API do Gemini (AIza…)",
@@ -433,9 +433,8 @@ export function TranslationPanel() {
           Passo 2 · Escolher a obra e traduzir tudo
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Todos os capítulos pendentes entram na fila e são traduzidos em
-          sequência, com imagens no mesmo trabalho. Quem traduz e quem
-          ilustra são escolhas separadas:
+          Todos os capítulos pendentes entram na fila e as máquinas
+          traduzem vários ao mesmo tempo, capítulo completo:
         </p>
         <ProviderSelector
           label="Traduzir com:"
@@ -444,14 +443,6 @@ export function TranslationPanel() {
           value={effectiveProvider}
           onChange={setProvider}
           labels={PROVIDER_LABEL}
-        />
-        <ProviderSelector
-          label="Imagens com:"
-          icon={<ImageIcon className="h-4 w-4 text-accent" aria-hidden />}
-          options={configuredProviders}
-          value={effectiveImageProvider}
-          onChange={setImageProvider}
-          labels={IMAGE_PROVIDER_LABEL}
         />
         {configuredProviders.length === 0 && (
           <p className="mt-3 text-sm text-amber-300">

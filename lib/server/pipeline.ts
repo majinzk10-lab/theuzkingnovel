@@ -11,7 +11,7 @@ import { RateLimitError } from "./translation-core";
 
 /**
  * Pipeline único tradução + imagens (mesmo trabalho, mesma chave do
- * provedor escolhido no job: NVIDIA ou Gemini).
+ * provedor escolhido no job: NVIDIA).
  * Regras invioláveis:
  * - a etapa de imagem NUNCA altera o texto;
  * - capítulo só é publicado com texto validado em pt-BR;
@@ -103,25 +103,6 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     if (credential.revoked_at) {
       throw new Error(`Sua chave ${label} foi revogada. Cadastre uma nova.`);
     }
-    // Sem a chave do provedor de imagens, erro claro — sem trocar em silêncio.
-    if (!imageCredential) {
-      throw new Error(
-        imageProvider === "nvidia"
-          ? "Para ilustrar com o FLUX, cadastre sua chave NVIDIA em Tradução."
-          : "Para ilustrar com o Gemini, cadastre sua chave Gemini em Tradução.",
-      );
-    }
-    if (!imageCredential.consent) {
-      throw new Error(
-        `É preciso consentir com o uso da sua chave ${imageLabel} para as imagens.`,
-      );
-    }
-    if (imageCredential.revoked_at) {
-      throw new Error(
-        `Sua chave ${imageLabel} (imagens) foi revogada. Cadastre uma nova.`,
-      );
-    }
-
     // Limite diário definido pelo próprio usuário (0/null = sem limite definido).
     if (credential.daily_limit && credential.daily_limit > 0) {
       const since = new Date();
@@ -142,7 +123,6 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     }
 
     const apiKey = decryptSecret(credential.encrypted_key as string);
-    const imageApiKey = decryptSecret(imageCredential.encrypted_key as string);
 
     const { data: glossaryRows } = await supabase
       .from("glossaries")
@@ -165,45 +145,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       translatedText = await client.translateChapter(apiKey, original, glossary);
     }
 
-    // 2) Imagens no mesmo trabalho, embutidas e salvas para todos.
     const warnings: string[] = [];
-    const { data: existingImages } = await supabase
-      .from("chapter_images")
-      .select("id")
-      .eq("chapter_id", j.chapter_id);
-    if (!existingImages || existingImages.length === 0) {
-      try {
-        const scenes = await client.extractScenes(apiKey, translatedText);
-        for (const scene of scenes) {
-          try {
-            const image = await imageClient.generateImage(imageApiKey, scenePrompt(scene.prompt));
-            // Bucket privado: guarda o caminho; a leitura gera URL assinada.
-            const url = await uploadImage(
-              "chapter-images",
-              `novels/${j.novel_id}/chapters/${j.chapter_id}/${scene.paragraphIndex}.jpg`,
-              image.base64,
-            );
-            await supabase.from("chapter_images").insert({
-              chapter_id: j.chapter_id,
-              paragraph_index: scene.paragraphIndex,
-              image_url: url,
-              prompt: scene.prompt,
-              model: image.model,
-            });
-          } catch (err) {
-            warnings.push(
-              `Imagem do parágrafo ${scene.paragraphIndex}: ${
-                err instanceof Error ? err.message : "falhou"
-              }`,
-            );
-          }
-        }
-      } catch (err) {
-        warnings.push(
-          `Análise de cenas: ${err instanceof Error ? err.message : "falhou"}`,
-        );
-      }
-    }
 
     // 3) Publica o capítulo (texto intacto pela etapa de imagem).
     const now = new Date().toISOString();
@@ -220,15 +162,6 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       })
       .eq("id", j.chapter_id);
     if (updateError) throw new Error(updateError.message);
-
-    // Capa gerada com o nome da obra, se ainda não houver (falha não derruba).
-    try {
-      await generateCoverIfMissing(j.user_id, j.novel_id, imageProvider);
-    } catch (err) {
-      warnings.push(
-        `Capa: ${err instanceof Error ? err.message : "falhou"}`,
-      );
-    }
 
     await supabase.from("contributions").insert({
       user_id: j.user_id,
@@ -253,9 +186,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       user_id: j.user_id,
       type: "translation_completed",
       title: "Capítulo traduzido",
-      body: warnings.length
-        ? `"${novel.title}" capítulo ${chapter.number} traduzido. Algumas imagens falharam e serão tentadas de novo.`
-        : `"${novel.title}" capítulo ${chapter.number} traduzido com imagens.`,
+      body: `"${novel.title}" capítulo ${chapter.number} traduzido.`,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido.";

@@ -7,16 +7,15 @@ export const dynamic = "force-dynamic";
 const MEDALS = ["text-amber-400", "text-slate-300", "text-amber-700"];
 
 export default async function TraducaoPage() {
-  const ranking = await getRanking(10);
+  const ranking = await getRanking(5);
   return (
     <div className="space-y-6">
       <div>
         <h1 className="page-title">Tradução com NVIDIA</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-dim">
-          Cadastre só a sua chave — NVIDIA, você escolhe. Quem
-          traduz e quem gera as imagens são escolhas separadas: dá para
-          traduzir com o Gemini e ilustrar com o FLUX da NVIDIA (o
-          recomendado para +18). Tudo no mesmo trabalho, em segundo plano.
+          Cadastre só a sua chave NVIDIA. As máquinas traduzem os
+          capítulos completos em segundo plano, com a sua API como
+          combustível.
         </p>
       </div>
       <TranslationPanel />
@@ -25,7 +24,7 @@ export default async function TraducaoPage() {
           <Crown className="h-5 w-5 text-amber-400" aria-hidden />
           Ranking dos maiores doadores de API
         </h2>
-        <p className="mt-1 text-sm text-dim">Só os números de quem doou/traduziu.</p>
+        <p className="mt-1 text-sm text-dim">Top 5 de quem mais ajudou a traduzir.</p>
         {ranking.length === 0 ? (
           <p className="mt-3 text-sm text-dim">Ninguém no ranking ainda.</p>
         ) : (
@@ -41,18 +40,8 @@ export default async function TraducaoPage() {
                   </span>
                   {row.username}
                 </span>
-                <span className="shrink-0 text-right text-xs text-dim">
-                  {row.chapters_translated} cap. ·{" "}
-                  {row.chars_translated.toLocaleString("pt-BR")} caracteres ·{" "}
-                  {row.novels_count} obra(s) · {row.donations_count} doação(ões)
-                  {((row.nvidia_chapters ?? 0) > 0 || (row.gemini_chapters ?? 0) > 0) && (
-                    <span className="block">
-                      NVIDIA {row.nvidia_chapters ?? 0} cap. ·{" "}
-                      {(row.nvidia_chars ?? 0).toLocaleString("pt-BR")} caracteres ·
-                      Gemini {row.gemini_chapters ?? 0} cap. ·{" "}
-                      {(row.gemini_chars ?? 0).toLocaleString("pt-BR")} caracteres
-                    </span>
-                  )}
+                <span className="shrink-0 text-right text-sm font-semibold">
+                  {row.chapters_translated} capítulo(s)
                 </span>
               </li>
             ))}

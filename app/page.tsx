@@ -90,22 +90,14 @@ function RankingPanel({ ranking }: { ranking: RankingRow[] }) {
         </p>
       ) : (
         <ol className="mt-3 divide-y divide-line/70">
-          {ranking.map((row, i) => (
+          {ranking.slice(0, 5).map((row, i) => (
             <li key={row.user_id} className="flex items-baseline justify-between gap-3 py-2.5">
               <span className="min-w-0 truncate text-sm font-medium">
                 <span className={`mr-2 font-black ${MEDALS[i] ?? "text-dim"}`}>{i + 1}º</span>
                 {row.username}
               </span>
-              <span className="shrink-0 text-right text-xs text-dim">
-                {row.chapters_translated} cap. ·{" "}
-                {row.chars_translated.toLocaleString("pt-BR")} caracteres ·{" "}
-                {row.novels_count} obra(s)
-                {((row.nvidia_chapters ?? 0) > 0 || (row.gemini_chapters ?? 0) > 0) && (
-                  <span className="block">
-                    NVIDIA {row.nvidia_chapters ?? 0} cap. · Gemini{" "}
-                    {row.gemini_chapters ?? 0} cap.
-                  </span>
-                )}
+              <span className="shrink-0 text-right text-sm font-semibold">
+                {row.chapters_translated} capítulo(s)
               </span>
             </li>
           ))}

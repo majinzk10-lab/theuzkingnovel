@@ -213,7 +213,7 @@ export function NovelActions({
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
           Com a sua chave NVIDIA, todos os capítulos são
-          traduzidos em sequência, com imagens geradas no mesmo trabalho —
+          traduzidos completos em sequência pelas máquinas —
           e você continua navegando e lendo enquanto isso.
         </p>
         {configuredProviders.length > 1 && (
@@ -239,31 +239,6 @@ export function NovelActions({
                 </button>
               ))}
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2" role="group" aria-label="Provedor de imagens">
-              <span className="flex items-center gap-1.5 text-sm font-medium">
-                <ImageIcon className="h-4 w-4 text-accent" aria-hidden />
-                Imagens com:
-              </span>
-              {configuredProviders.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setImageProvider(p)}
-                  aria-pressed={effectiveImageProvider === p}
-                  className={
-                    effectiveImageProvider === p
-                      ? "rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-white"
-                      : "rounded-full border border-line px-4 py-1.5 text-sm font-medium text-dim hover:text-ink"
-                  }
-                >
-                  {imageLabel(p)}
-                </button>
-              ))}
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-dim">
-              Dá para traduzir com o Gemini e ilustrar com o FLUX da NVIDIA —
-              o recomendado para +18, porque o Gemini bloqueia esse tipo de foto.
-            </p>
           </>
         )}
         <button

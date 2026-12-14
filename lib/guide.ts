@@ -26,13 +26,13 @@ export const GUIDE_STEPS = [
   },
   {
     title: "5. Cadastre só sua chave NVIDIA",
-    body: "No menu ⋮ → Tradução, cole sua chave da NVIDIA ou do Gemini (ou as duas) e consinta com o uso. Não precisa escolher modelo: nos dois o site traduz e gera as imagens automaticamente no mesmo trabalho — e quem traduz e quem ilustra são escolhas separadas (ex.: traduzir com o Gemini e ilustrar com o FLUX da NVIDIA, o recomendado para +18). A chave fica criptografada, aparece só mascarada e você revoga quando quiser. Nunca compartilhe sua chave em chats.",
+    body: "No menu ⋮ → Tradução, cole sua chave da NVIDIA e consinta com o uso. Não precisa escolher modelo: as máquinas traduzem os capítulos completos automaticamente. A chave fica criptografada, aparece só mascarada e você revoga quando quiser. Nunca compartilhe sua chave em chats.",
     href: "/traducao",
     cta: "Cadastrar chave",
   },
   {
     title: "6. Traduza tudo de uma vez, em segundo plano",
-    body: "Na página da obra, toque em “Traduzir tudo em segundo plano”. A tradução substitui o texto original (sem duplicar), confere o português parágrafo a parágrafo e já gera as imagens em Semi-Realistic Digital Anime Art embutidas no capítulo, salvas para todo mundo. Enquanto traduz, você navega e lê outra obra — um aviso flutuante mostra o andamento. Exemplo: capítulo com descrição de roupa e aparência ganha a ilustração junto ao parágrafo.",
+    body: "Na página da obra, toque em “Traduzir tudo em segundo plano”. Várias máquinas traduzem capítulos diferentes ao mesmo tempo, a tradução substitui o texto original sem duplicar e confere o português parágrafo a parágrafo. Enquanto traduz, você navega e lê outra obra — um aviso flutuante mostra o andamento.",
     href: "/traducao",
     cta: "Ver minha fila",
   },
