@@ -3,8 +3,10 @@
  *
  * Em vez de um worker ligado 24h, o GitHub acorda este script de tempos em
  * tempos: ele traduz os capítulos que estiverem na fila (translation_jobs
- * com status "queued"), um depois do outro, até a fila esvaziar ou acabar
- * o tempo da execução. O restante continua na fila para a próxima rodada.
+ * com status "queued") em várias pistas simultâneas (capítulos diferentes
+ * ao mesmo tempo, cada um com a chave de quem pediu), até a fila esvaziar
+ * ou acabar o tempo da execução. O restante continua para a próxima rodada.
+ * O combustível é sempre a API dos usuários/doadores — sem chave do site.
  *
  * Uso: npm run drain
  * Requer NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e
@@ -15,6 +17,9 @@ import { getServiceSupabase } from "../lib/supabase/server";
 import { RateLimitError, sleep } from "../lib/server/translation-core";
 
 const BUDGET_MINUTES = Number(process.env.DRAIN_MINUTES ?? "25");
+// Pistas simultâneas: capítulos diferentes traduzindo ao mesmo tempo.
+// O limite é a chave de cada usuário (429 faz a pista esperar/voltar).
+const LANES = Math.max(1, Number(process.env.DRAIN_CONCURRENCY ?? "4"));
 
 async function main() {
   const supabase = getServiceSupabase();
@@ -30,38 +35,63 @@ async function main() {
     .lt("updated_at", staleBefore);
 
   let done = 0;
-  while (Date.now() < deadline) {
-    const { data: jobs, error } = await supabase
-      .from("translation_jobs")
-      .select("id")
-      .eq("status", "queued")
-      .order("priority", { ascending: false })
-      .order("created_at", { ascending: true })
-      .limit(1);
-    if (error) throw new Error(`Falha ao ler a fila: ${error.message}`);
-    if (!jobs || jobs.length === 0) break;
+  let rateLimited = false;
 
-    const jobId = jobs[0].id as string;
-    console.log(`[tradutor] traduzindo job ${jobId}…`);
-    try {
-      await processTranslationJob(jobId);
-      done++;
-      console.log(`[tradutor] job ${jobId} concluído (${done} nesta rodada).`);
-    } catch (err) {
-      if (err instanceof RateLimitError) {
-        // Limite do provedor: encerra a rodada em vez de queimar a fila
-        // inteira com 429. O restante continua na próxima rodada.
-        console.error(`[tradutor] limite do provedor, encerrando a rodada: ${err.message}`);
-        break;
+  async function lane(laneId: number) {
+    while (Date.now() < deadline && !rateLimited) {
+      const { data: jobs, error } = await supabase
+        .from("translation_jobs")
+        .select("id")
+        .eq("status", "queued")
+        .order("priority", { ascending: false })
+        .order("created_at", { ascending: true })
+        .limit(LANES);
+      if (error) throw new Error(`Falha ao ler a fila: ${error.message}`);
+      if (!jobs || jobs.length === 0) return;
+
+      // Reivindica um job de forma atômica: só quem mudar queued->processing
+      // fica com ele, então nenhuma pista traduz o mesmo capítulo.
+      let jobId: string | null = null;
+      for (const candidate of jobs) {
+        const { data: claimed } = await supabase
+          .from("translation_jobs")
+          .update({ status: "processing" })
+          .eq("id", candidate.id)
+          .eq("status", "queued")
+          .select("id");
+        if (claimed && claimed.length > 0) {
+          jobId = candidate.id as string;
+          break;
+        }
       }
-      // O pipeline já registra o erro no job; segue para o próximo.
-      console.error(
-        `[tradutor] job ${jobId} falhou: ${err instanceof Error ? err.message : err}`,
-      );
+      if (!jobId) {
+        await sleep(2_000);
+        continue;
+      }
+
+      console.log(`[tradutor] pista ${laneId} traduzindo job ${jobId}…`);
+      try {
+        await processTranslationJob(jobId);
+        done++;
+        console.log(`[tradutor] pista ${laneId} concluiu job ${jobId} (${done} nesta rodada).`);
+      } catch (err) {
+        if (err instanceof RateLimitError) {
+          // Limite do provedor: para de pegar jobs novos nesta rodada;
+          // o capítulo já voltou para a fila pelo pipeline.
+          console.error(`[tradutor] limite do provedor, encerrando a rodada: ${err.message}`);
+          rateLimited = true;
+          return;
+        }
+        console.error(
+          `[tradutor] job ${jobId} falhou: ${err instanceof Error ? err.message : err}`,
+        );
+      }
+      // Respiro curto entre capítulos da mesma pista.
+      await sleep(1_500);
     }
-    // Respiro entre capítulos para não estourar o limite da API.
-    await sleep(3_000);
   }
+
+  await Promise.all(Array.from({ length: LANES }, (_, i) => lane(i + 1)));
 
   console.log(
     done === 0
