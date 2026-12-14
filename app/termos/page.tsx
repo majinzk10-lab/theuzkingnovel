@@ -16,11 +16,12 @@ export default function TermosPage() {
       </p>
       <h2 className="font-bold text-white">Conta e chave de API</h2>
       <p>
-        Cada usuário é responsável pela própria conta e pela própria chave da
-        NVIDIA API cadastrada. A chave é usada somente nas traduções e imagens
-        que o próprio usuário pedir, com consentimento, limite opcional e
-        revogação a qualquer momento. O consumo e os limites da API são da
-        conta NVIDIA de cada usuário.
+        Cada usuário é responsável pela própria conta e pelas próprias
+        chaves de API cadastradas (NVIDIA e/ou Gemini). Cada chave é usada
+        somente nas traduções e imagens que o próprio usuário pedir com
+        aquele provedor, com consentimento, limite opcional e revogação a
+        qualquer momento. O consumo e os limites da API são da conta de
+        cada usuário no provedor escolhido.
       </p>
       <h2 className="font-bold text-white">Categoria +18</h2>
       <p>

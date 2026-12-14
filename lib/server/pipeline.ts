@@ -1,16 +1,16 @@
 import { decryptSecret } from "./crypto";
-import {
-  coverPrompt,
-  extractScenes,
-  generateImage,
-  repairNonPortugueseParagraphs,
-  scenePrompt,
-  translateChapter,
-} from "./nvidia";
+import * as nvidia from "./nvidia";
+import * as gemini from "./gemini";
+import { coverPrompt, scenePrompt } from "./translation-core";
+import { isProvider, PROVIDER_LABEL, type Provider } from "../providers";
+
+/** Mesmo esquema nos dois provedores: traduz + imagens no mesmo trabalho. */
+const PROVIDER_CLIENTS = { nvidia, gemini } as const;
 import { getServiceSupabase } from "../supabase/server";
 
 /**
- * Pipeline único tradução + imagens (mesmo trabalho, mesma chave NVIDIA).
+ * Pipeline único tradução + imagens (mesmo trabalho, mesma chave do
+ * provedor escolhido no job: NVIDIA ou Gemini).
  * Regras invioláveis:
  * - a etapa de imagem NUNCA altera o texto;
  * - capítulo só é publicado com texto validado em pt-BR;
@@ -25,6 +25,8 @@ interface JobRow {
   chapter_id: string;
   status: string;
   attempts: number;
+  provider?: string | null;
+  image_provider?: string | null;
 }
 
 async function uploadImage(
@@ -55,6 +57,17 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     .maybeSingle();
   if (jobError || !job) throw new Error(`Job ${jobId} não encontrado.`);
   const j = job as JobRow;
+  // Jobs antigos (antes do Gemini) não têm provider: são NVIDIA.
+  const provider: Provider = isProvider(j.provider) ? j.provider : "nvidia";
+  // Imagens: provedor separado (ex.: traduz Gemini + ilustra FLUX/NVIDIA).
+  // Job antigo sem image_provider: FLUX/NVIDIA, como sempre foi.
+  const imageProvider: Provider = isProvider(j.image_provider)
+    ? j.image_provider
+    : "nvidia";
+  const client = PROVIDER_CLIENTS[provider];
+  const imageClient = PROVIDER_CLIENTS[imageProvider];
+  const label = PROVIDER_LABEL[provider];
+  const imageLabel = PROVIDER_LABEL[imageProvider];
   if (j.status === "completed" || j.status === "published") return;
 
   await supabase
@@ -63,7 +76,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     .eq("id", jobId);
 
   try {
-    const [{ data: chapter }, { data: novel }, { data: credential }] =
+    const [{ data: chapter }, { data: novel }, { data: credentialRows }] =
       await Promise.all([
         supabase.from("chapters").select("*").eq("id", j.chapter_id).maybeSingle(),
         supabase.from("novels").select("*").eq("id", j.novel_id).maybeSingle(),
@@ -71,20 +84,41 @@ export async function processTranslationJob(jobId: string): Promise<void> {
           .from("api_credentials")
           .select("*")
           .eq("user_id", j.user_id)
-          .eq("provider", "nvidia")
-          .maybeSingle(),
+          .in("provider", [provider, imageProvider]),
       ]);
+    const credential = (credentialRows ?? []).find((c) => c.provider === provider);
+    const imageCredential = (credentialRows ?? []).find(
+      (c) => c.provider === imageProvider,
+    );
 
     if (!chapter) throw new Error("Capítulo não encontrado.");
     if (!novel) throw new Error("Obra não encontrada.");
     if (!credential) {
-      throw new Error("Cadastre sua chave NVIDIA em Tradução para traduzir.");
+      throw new Error(`Cadastre sua chave ${label} em Tradução para traduzir.`);
     }
     if (!credential.consent) {
-      throw new Error("É preciso consentir com o uso da sua chave NVIDIA.");
+      throw new Error(`É preciso consentir com o uso da sua chave ${label}.`);
     }
     if (credential.revoked_at) {
-      throw new Error("Sua chave NVIDIA foi revogada. Cadastre uma nova.");
+      throw new Error(`Sua chave ${label} foi revogada. Cadastre uma nova.`);
+    }
+    // Sem a chave do provedor de imagens, erro claro — sem trocar em silêncio.
+    if (!imageCredential) {
+      throw new Error(
+        imageProvider === "nvidia"
+          ? "Para ilustrar com o FLUX, cadastre sua chave NVIDIA em Tradução."
+          : "Para ilustrar com o Gemini, cadastre sua chave Gemini em Tradução.",
+      );
+    }
+    if (!imageCredential.consent) {
+      throw new Error(
+        `É preciso consentir com o uso da sua chave ${imageLabel} para as imagens.`,
+      );
+    }
+    if (imageCredential.revoked_at) {
+      throw new Error(
+        `Sua chave ${imageLabel} (imagens) foi revogada. Cadastre uma nova.`,
+      );
     }
 
     // Limite diário definido pelo próprio usuário (0/null = sem limite definido).
@@ -95,6 +129,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
         .from("contributions")
         .select("id", { count: "exact", head: true })
         .eq("user_id", j.user_id)
+        .eq("provider", provider)
         .gte("created_at", since.toISOString());
       if ((count ?? 0) >= credential.daily_limit) {
         await supabase
@@ -106,6 +141,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     }
 
     const apiKey = decryptSecret(credential.encrypted_key as string);
+    const imageApiKey = decryptSecret(imageCredential.encrypted_key as string);
 
     const { data: glossaryRows } = await supabase
       .from("glossaries")
@@ -116,7 +152,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     // 1) Texto: traduz (ou repara trechos em outra língua) e valida pt-BR.
     let translatedText: string;
     if (chapter.is_translated && chapter.translated_text) {
-      const repaired = await repairNonPortugueseParagraphs(
+      const repaired = await client.repairNonPortugueseParagraphs(
         apiKey,
         chapter.translated_text as string,
         glossary,
@@ -125,7 +161,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     } else {
       const original = (chapter.original_text as string | null) ?? "";
       if (!original.trim()) throw new Error("Capítulo sem texto original.");
-      translatedText = await translateChapter(apiKey, original, glossary);
+      translatedText = await client.translateChapter(apiKey, original, glossary);
     }
 
     // 2) Imagens no mesmo trabalho, embutidas e salvas para todos.
@@ -136,10 +172,10 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       .eq("chapter_id", j.chapter_id);
     if (!existingImages || existingImages.length === 0) {
       try {
-        const scenes = await extractScenes(apiKey, translatedText);
+        const scenes = await client.extractScenes(apiKey, translatedText);
         for (const scene of scenes) {
           try {
-            const image = await generateImage(apiKey, scenePrompt(scene.prompt));
+            const image = await imageClient.generateImage(imageApiKey, scenePrompt(scene.prompt));
             // Bucket privado: guarda o caminho; a leitura gera URL assinada.
             const url = await uploadImage(
               "chapter-images",
@@ -177,7 +213,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
         is_translated: true,
         language_status: "published",
         translated_by: j.user_id,
-        translated_with: "nvidia",
+        translated_with: provider,
         char_count: translatedText.length,
         published_at: chapter.published_at ?? now,
       })
@@ -186,7 +222,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
 
     // Capa gerada com o nome da obra, se ainda não houver (falha não derruba).
     try {
-      await generateCoverIfMissing(j.user_id, j.novel_id);
+      await generateCoverIfMissing(j.user_id, j.novel_id, imageProvider);
     } catch (err) {
       warnings.push(
         `Capa: ${err instanceof Error ? err.message : "falhou"}`,
@@ -200,6 +236,8 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       chars_count: translatedText.length,
       novel_id: j.novel_id,
       chapter_id: j.chapter_id,
+      provider,
+      image_provider: imageProvider,
     });
 
     await supabase
@@ -232,6 +270,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
 export async function generateCoverIfMissing(
   userId: string,
   novelId: string,
+  provider: Provider = "nvidia",
 ): Promise<string | null> {
   const supabase = getServiceSupabase();
   const { data: novel } = await supabase
@@ -244,11 +283,11 @@ export async function generateCoverIfMissing(
     .from("api_credentials")
     .select("*")
     .eq("user_id", userId)
-    .eq("provider", "nvidia")
+    .eq("provider", provider)
     .maybeSingle();
   if (!credential || credential.revoked_at || !credential.consent) return null;
   const apiKey = decryptSecret(credential.encrypted_key as string);
-  const image = await generateImage(
+  const image = await PROVIDER_CLIENTS[provider].generateImage(
     apiKey,
     coverPrompt(novel.title as string, novel.synopsis as string | null),
   );

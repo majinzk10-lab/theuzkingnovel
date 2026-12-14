@@ -11,7 +11,7 @@ const MENU_ITEMS = [
   {
     href: "/traducao",
     title: "Tradução",
-    hint: "Chave NVIDIA · Nemotron 3.5 Lightning",
+    hint: "Chave NVIDIA ou Gemini · modelo automático",
     Icon: Languages,
   },
   {

@@ -1,12 +1,31 @@
 import { NextResponse } from "next/server";
 import { encryptSecret, isCryptoConfigured, keyHint } from "@/lib/server/crypto";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
+import { isProvider, PROVIDER_LABEL, PROVIDERS, type Provider } from "@/lib/providers";
 
 /**
- * Chave NVIDIA do usuário: cadastrada criptografada (AES-GCM),
- * exibida só mascarada, revogável a qualquer momento.
+ * Chaves de IA do usuário (NVIDIA e/ou Gemini): cadastradas criptografadas
+ * (AES-GCM), exibidas só mascaradas, revogáveis a qualquer momento.
  * A chave pura nunca é devolvida nem logada.
  */
+
+interface CredentialRow {
+  provider: string;
+  key_hint: string | null;
+  consent: boolean;
+  daily_limit: number | null;
+  revoked_at: string | null;
+}
+
+function statusOf(row: CredentialRow | undefined) {
+  return {
+    configured: Boolean(row && !row.revoked_at),
+    hint: row?.key_hint ?? null,
+    consent: row?.consent ?? false,
+    dailyLimit: row?.daily_limit ?? null,
+    revoked: Boolean(row?.revoked_at),
+  };
+}
 
 export async function GET(req: Request) {
   const user = await getUserFromRequest(req);
@@ -14,17 +33,17 @@ export async function GET(req: Request) {
   const supabase = getServiceSupabase();
   const { data } = await supabase
     .from("api_credentials")
-    .select("key_hint, consent, daily_limit, revoked_at, created_at")
-    .eq("user_id", user.id)
-    .eq("provider", "nvidia")
-    .maybeSingle();
-  return NextResponse.json({
-    configured: Boolean(data && !data.revoked_at),
-    hint: data?.key_hint ?? null,
-    consent: data?.consent ?? false,
-    dailyLimit: data?.daily_limit ?? null,
-    revoked: Boolean(data?.revoked_at),
-  });
+    .select("provider, key_hint, consent, daily_limit, revoked_at, created_at")
+    .eq("user_id", user.id);
+  const rows = (data ?? []) as CredentialRow[];
+  const byProvider = Object.fromEntries(
+    PROVIDERS.map((provider) => [
+      provider,
+      statusOf(rows.find((r) => r.provider === provider)),
+    ]),
+  ) as Record<Provider, ReturnType<typeof statusOf>>;
+  // Campos no topo = NVIDIA, para clientes antigos não quebrarem.
+  return NextResponse.json({ ...byProvider.nvidia, providers: byProvider });
 }
 
 export async function POST(req: Request) {
@@ -40,10 +59,18 @@ export async function POST(req: Request) {
     apiKey?: string;
     consent?: boolean;
     dailyLimit?: number | null;
+    provider?: string;
   };
+  const provider: Provider = isProvider(body.provider) ? body.provider : "nvidia";
+  const label = PROVIDER_LABEL[provider];
   const apiKey = body.apiKey?.trim() ?? "";
-  if (apiKey.length < 20) {
-    return NextResponse.json({ error: "Chave NVIDIA inválida." }, { status: 400 });
+  // Validação leve de formato por provedor (sem chamar o provedor).
+  const looksValid =
+    provider === "nvidia"
+      ? apiKey.length >= 20
+      : apiKey.length >= 20 && !/\s/.test(apiKey);
+  if (!looksValid) {
+    return NextResponse.json({ error: `Chave ${label} inválida.` }, { status: 400 });
   }
   if (!body.consent) {
     return NextResponse.json(
@@ -55,7 +82,7 @@ export async function POST(req: Request) {
   const { error } = await supabase.from("api_credentials").upsert(
     {
       user_id: user.id,
-      provider: "nvidia",
+      provider,
       encrypted_key: encryptSecret(apiKey),
       key_hint: keyHint(apiKey),
       consent: true,
@@ -69,26 +96,30 @@ export async function POST(req: Request) {
     actor_id: user.id,
     action: "api_credential_saved",
     entity_type: "api_credential",
-    metadata: { provider: "nvidia" },
+    metadata: { provider },
   });
-  return NextResponse.json({ ok: true, hint: keyHint(apiKey) });
+  return NextResponse.json({ ok: true, provider, hint: keyHint(apiKey) });
 }
 
 export async function DELETE(req: Request) {
   const user = await getUserFromRequest(req);
   if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  const body = (await req.json().catch(() => ({}))) as { provider?: string };
+  const url = new URL(req.url);
+  const rawProvider = body.provider ?? url.searchParams.get("provider") ?? undefined;
+  const provider: Provider = isProvider(rawProvider) ? rawProvider : "nvidia";
   const supabase = getServiceSupabase();
   const { error } = await supabase
     .from("api_credentials")
     .update({ revoked_at: new Date().toISOString(), consent: false })
     .eq("user_id", user.id)
-    .eq("provider", "nvidia");
+    .eq("provider", provider);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   await supabase.from("audit_logs").insert({
     actor_id: user.id,
     action: "api_credential_revoked",
     entity_type: "api_credential",
-    metadata: { provider: "nvidia" },
+    metadata: { provider },
   });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, provider });
 }

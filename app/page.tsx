@@ -86,7 +86,7 @@ function RankingPanel({ ranking }: { ranking: RankingRow[] }) {
       </h2>
       {ranking.length === 0 ? (
         <p className="mt-2 text-sm text-dim">
-          O ranking aparece quando alguém traduzir com a própria chave NVIDIA.
+          O ranking aparece quando alguém traduzir com a própria chave NVIDIA ou Gemini.
         </p>
       ) : (
         <ol className="mt-3 divide-y divide-line/70">
@@ -96,10 +96,16 @@ function RankingPanel({ ranking }: { ranking: RankingRow[] }) {
                 <span className={`mr-2 font-black ${MEDALS[i] ?? "text-dim"}`}>{i + 1}º</span>
                 {row.username}
               </span>
-              <span className="shrink-0 text-xs text-dim">
+              <span className="shrink-0 text-right text-xs text-dim">
                 {row.chapters_translated} cap. ·{" "}
                 {row.chars_translated.toLocaleString("pt-BR")} caracteres ·{" "}
                 {row.novels_count} obra(s)
+                {((row.nvidia_chapters ?? 0) > 0 || (row.gemini_chapters ?? 0) > 0) && (
+                  <span className="block">
+                    NVIDIA {row.nvidia_chapters ?? 0} cap. · Gemini{" "}
+                    {row.gemini_chapters ?? 0} cap.
+                  </span>
+                )}
               </span>
             </li>
           ))}

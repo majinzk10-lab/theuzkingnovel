@@ -13,9 +13,9 @@ export default function PrivacidadePage() {
         da comunidade. A confirmação de maioridade (+18) é guardada como um
         sim/não no perfil.
       </p>
-      <h2 className="font-bold text-white">Chave NVIDIA</h2>
+      <h2 className="font-bold text-white">Chaves NVIDIA e Gemini</h2>
       <p>
-        Se você cadastrar sua chave da NVIDIA API, ela é guardada criptografada
+        Se você cadastrar sua chave da NVIDIA ou do Gemini, ela é guardada criptografada
         (AES-GCM) no servidor, nunca aparece no navegador além de mascarada,
         nunca é registrada em logs e só é usada nas traduções e imagens que
         você pedir, com seu consentimento. Você pode revogar a qualquer

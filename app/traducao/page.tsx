@@ -11,11 +11,12 @@ export default async function TraducaoPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="page-title">Tradução com a NVIDIA</h1>
+        <h1 className="page-title">Tradução com NVIDIA ou Gemini</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-dim">
-          Cadastre só a sua chave: o Nemotron 3.5 Lightning traduz e o
-          FLUX.2-klein-4B gera as imagens, tudo no mesmo trabalho, em segundo
-          plano. Você navega e lê enquanto a obra traduz.
+          Cadastre só a sua chave — NVIDIA ou Gemini, você escolhe. Quem
+          traduz e quem gera as imagens são escolhas separadas: dá para
+          traduzir com o Gemini e ilustrar com o FLUX da NVIDIA (o
+          recomendado para +18). Tudo no mesmo trabalho, em segundo plano.
         </p>
       </div>
       <TranslationPanel />
@@ -40,10 +41,18 @@ export default async function TraducaoPage() {
                   </span>
                   {row.username}
                 </span>
-                <span className="shrink-0 text-xs text-dim">
+                <span className="shrink-0 text-right text-xs text-dim">
                   {row.chapters_translated} cap. ·{" "}
                   {row.chars_translated.toLocaleString("pt-BR")} caracteres ·{" "}
                   {row.novels_count} obra(s) · {row.donations_count} doação(ões)
+                  {((row.nvidia_chapters ?? 0) > 0 || (row.gemini_chapters ?? 0) > 0) && (
+                    <span className="block">
+                      NVIDIA {row.nvidia_chapters ?? 0} cap. ·{" "}
+                      {(row.nvidia_chars ?? 0).toLocaleString("pt-BR")} caracteres ·
+                      Gemini {row.gemini_chapters ?? 0} cap. ·{" "}
+                      {(row.gemini_chars ?? 0).toLocaleString("pt-BR")} caracteres
+                    </span>
+                  )}
                 </span>
               </li>
             ))}

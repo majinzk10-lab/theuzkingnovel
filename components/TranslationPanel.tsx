@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
-import { KeyRound, Languages, Loader2 } from "lucide-react";
+import { ImageIcon, KeyRound, Languages, Loader2 } from "lucide-react";
 import { useToast } from "./Toasts";
+import { PROVIDER_LABEL, type Provider } from "@/lib/providers";
 
 interface CredentialStatus {
   configured: boolean;
@@ -17,6 +18,8 @@ interface CredentialStatus {
 interface JobRow {
   id: string;
   status: string;
+  provider?: string | null;
+  image_provider?: string | null;
   error: string | null;
   created_at: string;
   novels: { title: string } | null;
@@ -24,18 +27,224 @@ interface JobRow {
 }
 
 /**
- * Aba Tradução: só a chave NVIDIA (modelo automático), consentimento,
- * limite diário, revogação, fila do usuário e ranking completo.
+ * Aba Tradução: chaves NVIDIA e/ou Gemini do usuário (modelo automático),
+ * consentimento, limite diário e revogação por chave. Tradução e imagens
+ * são escolhas separadas: dá para traduzir com o Gemini e ilustrar com o
+ * FLUX.2-klein-4B da NVIDIA (recomendado, inclusive +18) no mesmo trabalho.
  */
-export function TranslationPanel() {
+
+const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> = {
+  nvidia: {
+    placeholder: "Cole sua chave da NVIDIA API (nvapi-…)",
+    detail:
+      "Nemotron 3.5 Lightning traduz e o FLUX.2-klein-4B gera as imagens (inclusive +18).",
+  },
+  gemini: {
+    placeholder: "Cole sua chave da API do Gemini (AIza…)",
+    detail:
+      "O Gemini traduz e pode gerar as imagens — mas ele bloqueia fotos +18; para essas, use o FLUX da NVIDIA nas imagens.",
+  },
+};
+
+export const IMAGE_PROVIDER_LABEL: Record<Provider, string> = {
+  nvidia: "FLUX (NVIDIA)",
+  gemini: "Imagem do Gemini",
+};
+
+function CredentialForm({
+  provider,
+  status,
+  onChanged,
+}: {
+  provider: Provider;
+  status: CredentialStatus | null;
+  onChanged: () => void;
+}) {
   const toast = useToast();
-  const [status, setStatus] = useState<CredentialStatus | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [consent, setConsent] = useState(false);
   const [dailyLimit, setDailyLimit] = useState("");
+  const [busy, setBusy] = useState(false);
+  const label = PROVIDER_LABEL[provider];
+
+  async function sessionToken() {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return null;
+    const { data: session } = await supabase.auth.getSession();
+    return session.session?.access_token ?? null;
+  }
+
+  async function saveKey(e: React.FormEvent) {
+    e.preventDefault();
+    const token = await sessionToken();
+    if (!token) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/credentials", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          provider,
+          apiKey,
+          consent,
+          dailyLimit: dailyLimit ? Number(dailyLimit) : null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Falha ao salvar a chave.");
+      setApiKey("");
+      toast(
+        `Chave ${label} salva com segurança. Modelo automático, nada mais para configurar.`,
+        "success",
+      );
+      onChanged();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Erro ao salvar.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revoke() {
+    const token = await sessionToken();
+    if (!token) return;
+    const res = await fetch("/api/credentials", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ provider }),
+    });
+    if (res.ok) {
+      toast(`Chave ${label} revogada. Nenhuma tradução nova usará essa API.`, "success");
+      onChanged();
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-line bg-surface2/40 p-4">
+      <h3 className="font-bold">Chave {label}</h3>
+      <p className="mt-1 text-sm leading-relaxed text-dim">
+        {PROVIDER_INFO[provider].detail} Só a chave — o modelo vai
+        automaticamente no certo, criptografada e só mascarada na tela.
+      </p>
+      {status?.configured ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <span className="rounded-full bg-emerald-500/15 text-emerald-300 px-3 py-1.5 font-medium">
+            Chave ativa {status.hint}
+          </span>
+          {status.dailyLimit ? (
+            <span className="text-dim">Limite: {status.dailyLimit} capítulo(s)/dia</span>
+          ) : null}
+          <button
+            onClick={revoke}
+            className="inline-flex items-center justify-center rounded-xl border border-red-500/60 px-4 py-1.5 text-sm font-semibold text-red-300 hover:bg-red-500/10"
+          >
+            Revogar chave
+          </button>
+        </div>
+      ) : (
+        <p className="mt-3 text-sm text-amber-300">Nenhuma chave {label} ativa.</p>
+      )}
+      <form onSubmit={saveKey} className="mt-4 space-y-3">
+        <input
+          type="password"
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
+          placeholder={PROVIDER_INFO[provider].placeholder}
+          required
+          autoComplete="off"
+          aria-label={`Chave ${label}`}
+          className="input"
+        />
+        <input
+          type="number"
+          min={1}
+          value={dailyLimit}
+          onChange={(e) => setDailyLimit(e.target.value)}
+          placeholder="Limite diário de capítulos (opcional)"
+          aria-label={`Limite diário ${label}`}
+          className="input"
+        />
+        <label className="flex items-start gap-3 text-sm text-ink/85">
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+            required
+            className="mt-0.5 h-4 w-4"
+          />
+          Consinto com o uso da minha chave {label} nas traduções e imagens
+          que eu pedir, até eu revogar. Entendo que o consumo/limite é da
+          minha conta {label}.
+        </label>
+        <button disabled={busy} className="btn-primary">
+          {busy
+            ? "Salvando…"
+            : status?.configured
+              ? `Trocar chave ${label}`
+              : `Salvar chave ${label}`}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function ProviderSelector({
+  label,
+  icon,
+  options,
+  value,
+  onChange,
+  labels,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  options: Provider[];
+  value: Provider;
+  onChange: (p: Provider) => void;
+  labels: Record<Provider, string>;
+}) {
+  if (options.length === 0) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label={label}>
+      <span className="flex items-center gap-1.5 text-sm font-medium">
+        {icon}
+        {label}
+      </span>
+      {options.map((p) => (
+        <button
+          key={p}
+          type="button"
+          onClick={() => onChange(p)}
+          aria-pressed={value === p}
+          className={
+            value === p
+              ? "rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-white"
+              : "rounded-full border border-line px-4 py-1.5 text-sm font-medium text-dim hover:text-ink"
+          }
+        >
+          {labels[p]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TranslationPanel() {
+  const toast = useToast();
+  const [statuses, setStatuses] = useState<Record<Provider, CredentialStatus | null>>({
+    nvidia: null,
+    gemini: null,
+  });
+  const [provider, setProvider] = useState<Provider>("nvidia");
+  const [imageProvider, setImageProvider] = useState<Provider>("nvidia");
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
   const [novels, setNovels] = useState<{ id: string; title: string }[]>([]);
   const [selectedNovel, setSelectedNovel] = useState("");
   const [enqueueing, setEnqueueing] = useState(false);
@@ -55,10 +264,13 @@ export function TranslationPanel() {
     const res = await fetch("/api/credentials", {
       headers: { Authorization: `Bearer ${session.session.access_token}` },
     });
-    if (res.ok) setStatus(await res.json());
+    if (res.ok) {
+      const json = await res.json();
+      if (json.providers) setStatuses(json.providers);
+    }
     const { data } = await supabase
       .from("translation_jobs")
-      .select("id, status, error, created_at, novels(title), chapters(number)")
+      .select("id, status, provider, image_provider, error, created_at, novels(title), chapters(number)")
       .eq("user_id", session.session.user.id)
       .order("created_at", { ascending: true })
       .limit(300);
@@ -87,52 +299,18 @@ export function TranslationPanel() {
     return () => clearInterval(timer);
   }, [hasActive, load]);
 
-  async function saveKey(e: React.FormEvent) {
-    e.preventDefault();
-    const supabase = getBrowserSupabase();
-    if (!supabase) return;
-    const { data: session } = await supabase.auth.getSession();
-    if (!session.session) return;
-    setBusy(true);
-    try {
-      const res = await fetch("/api/credentials", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.session.access_token}`,
-        },
-        body: JSON.stringify({
-          apiKey,
-          consent,
-          dailyLimit: dailyLimit ? Number(dailyLimit) : null,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error ?? "Falha ao salvar a chave.");
-      setApiKey("");
-      toast("Chave NVIDIA salva com segurança. Modelo automático, nada mais para configurar.", "success");
-      load();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Erro ao salvar.", "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function revoke() {
-    const supabase = getBrowserSupabase();
-    if (!supabase) return;
-    const { data: session } = await supabase.auth.getSession();
-    if (!session.session) return;
-    const res = await fetch("/api/credentials", {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${session.session.access_token}` },
-    });
-    if (res.ok) {
-      toast("Chave revogada. Nenhuma tradução nova usará sua API.", "success");
-      load();
-    }
-  }
+  const configuredProviders = (Object.keys(statuses) as Provider[]).filter(
+    (p) => statuses[p]?.configured,
+  );
+  const effectiveProvider: Provider = configuredProviders.includes(provider)
+    ? provider
+    : (configuredProviders[0] ?? "nvidia");
+  // Imagens: padrão FLUX (NVIDIA) quando há chave NVIDIA — inclusive +18.
+  const effectiveImageProvider: Provider = configuredProviders.includes(imageProvider)
+    ? imageProvider
+    : configuredProviders.includes("nvidia")
+      ? "nvidia"
+      : (configuredProviders[0] ?? "nvidia");
 
   async function enqueueSelected() {
     const supabase = getBrowserSupabase();
@@ -147,7 +325,11 @@ export function TranslationPanel() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.session.access_token}`,
         },
-        body: JSON.stringify({ novelId: selectedNovel }),
+        body: JSON.stringify({
+          novelId: selectedNovel,
+          provider: effectiveProvider,
+          imageProvider: effectiveImageProvider,
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? "Falha ao enfileirar a tradução.");
@@ -160,6 +342,13 @@ export function TranslationPanel() {
         "success",
       );
       if (json.warning) toast(json.warning, "error");
+      if (json.translatorWoken === false && json.translatorWakeReason) {
+        toast(
+          "Na fila, mas o tradutor não acordou na hora — ele roda no próximo horário. " +
+            `Motivo: ${json.translatorWakeReason}`,
+          "error",
+        );
+      }
       load();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erro ao traduzir.", "error");
@@ -168,16 +357,14 @@ export function TranslationPanel() {
     }
   }
 
-  const inputClass = "input";
-
   if (loggedIn === false) {
     return (
       <div className="panel p-6 text-center">
-        <p className="section-title">Entre para traduzir com sua chave NVIDIA</p>
+        <p className="section-title">Entre para traduzir com sua chave NVIDIA ou Gemini</p>
         <p className="mt-2 text-sm leading-relaxed text-dim">
-          Cada usuário cadastra só a própria chave. O modelo é automático:
-          Nemotron 3.5 Lightning traduz e o FLUX.2-klein-4B gera as imagens,
-          tudo no mesmo trabalho, em segundo plano.
+          Cada usuário cadastra só a própria chave — NVIDIA ou Gemini, você
+          escolhe quem traduz e quem gera as imagens. O modelo é automático
+          nos dois, tudo no mesmo trabalho, em segundo plano.
         </p>
         <Link href="/entrar" className="btn-primary mt-4">
           Entrar
@@ -191,62 +378,19 @@ export function TranslationPanel() {
       <section className="panel p-4 sm:p-5">
         <h2 className="section-title flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-accent" aria-hidden />
-          Passo 1 · Sua chave NVIDIA
+          Passo 1 · Suas chaves (NVIDIA ou Gemini, você escolhe)
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Só a chave — o modelo vai automaticamente no certo. A chave fica
-          criptografada no servidor, aparece só mascarada e nunca é usada
-          sem seu consentimento. Não compartilhe sua chave em chats.
+          Cadastre uma ou as duas. Com as duas, dá para traduzir com o
+          Gemini e ilustrar com o FLUX da NVIDIA — o recomendado para obras
+          +18, porque o Gemini bloqueia esse tipo de foto. As chaves ficam
+          criptografadas, aparecem só mascaradas e nunca são usadas sem seu
+          consentimento. Não compartilhe suas chaves em chats.
         </p>
-        {status?.configured ? (
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-            <span className="rounded-full bg-emerald-500/15 text-emerald-300 px-3 py-1.5 font-medium">
-              Chave ativa {status.hint}
-            </span>
-            {status.dailyLimit ? (
-              <span className="text-dim">Limite: {status.dailyLimit} capítulo(s)/dia</span>
-            ) : null}
-            <button onClick={revoke} className="inline-flex items-center justify-center rounded-xl border border-red-500/60 px-4 py-1.5 text-sm font-semibold text-red-300 hover:bg-red-500/10">
-              Revogar chave
-            </button>
-          </div>
-        ) : (
-          <p className="mt-3 text-sm text-amber-300">Nenhuma chave ativa no momento.</p>
-        )}
-
-        <form onSubmit={saveKey} className="mt-5 space-y-3">
-          <input
-            type="password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder="Cole sua chave da NVIDIA API (nvapi-…)"
-            required
-            autoComplete="off"
-            className={inputClass}
-          />
-          <input
-            type="number"
-            min={1}
-            value={dailyLimit}
-            onChange={(e) => setDailyLimit(e.target.value)}
-            placeholder="Limite diário de capítulos (opcional)"
-            className={inputClass}
-          />
-          <label className="flex items-start gap-3 text-sm text-ink/85">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
-              required
-              className="mt-0.5 h-4 w-4"
-            />
-            Consinto com o uso da minha chave NVIDIA nas traduções e imagens que
-            eu pedir, até eu revogar. Entendo que o consumo/limite é da minha conta NVIDIA.
-          </label>
-          <button disabled={busy} className="btn-primary">
-            {busy ? "Salvando…" : status?.configured ? "Trocar chave" : "Salvar chave"}
-          </button>
-        </form>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <CredentialForm provider="nvidia" status={statuses.nvidia} onChanged={load} />
+          <CredentialForm provider="gemini" status={statuses.gemini} onChanged={load} />
+        </div>
       </section>
 
       <section className="panel p-4 sm:p-5">
@@ -256,8 +400,30 @@ export function TranslationPanel() {
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
           Todos os capítulos pendentes entram na fila e são traduzidos em
-          sequência, com imagens no mesmo trabalho.
+          sequência, com imagens no mesmo trabalho. Quem traduz e quem
+          ilustra são escolhas separadas:
         </p>
+        <ProviderSelector
+          label="Traduzir com:"
+          icon={<Languages className="h-4 w-4 text-accent" aria-hidden />}
+          options={configuredProviders}
+          value={effectiveProvider}
+          onChange={setProvider}
+          labels={PROVIDER_LABEL}
+        />
+        <ProviderSelector
+          label="Imagens com:"
+          icon={<ImageIcon className="h-4 w-4 text-accent" aria-hidden />}
+          options={configuredProviders}
+          value={effectiveImageProvider}
+          onChange={setImageProvider}
+          labels={IMAGE_PROVIDER_LABEL}
+        />
+        {configuredProviders.length === 0 && (
+          <p className="mt-3 text-sm text-amber-300">
+            Cadastre uma chave NVIDIA ou Gemini no Passo 1 para traduzir.
+          </p>
+        )}
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
           <select
             value={selectedNovel}
@@ -274,7 +440,7 @@ export function TranslationPanel() {
           </select>
           <button
             onClick={enqueueSelected}
-            disabled={enqueueing || !selectedNovel}
+            disabled={enqueueing || !selectedNovel || configuredProviders.length === 0}
             className="btn-primary shrink-0"
           >
             {enqueueing ? (
@@ -375,6 +541,10 @@ export function TranslationPanel() {
                   <li key={job.id} className="flex items-baseline justify-between gap-3">
                     <span className="truncate">
                       {job.novels?.title ?? "Obra"} · capítulo {job.chapters?.number ?? "?"}
+                      {job.provider ? ` · ${PROVIDER_LABEL[job.provider as Provider] ?? job.provider}` : ""}
+                      {job.image_provider && job.image_provider !== job.provider
+                        ? ` + imagens ${IMAGE_PROVIDER_LABEL[job.image_provider as Provider] ?? job.image_provider}`
+                        : ""}
                     </span>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${

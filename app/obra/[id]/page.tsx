@@ -135,14 +135,21 @@ export default async function ObraPage({
           <h3 className="text-sm font-bold">Tradução desta obra</h3>
           {credits.length === 0 ? (
             <p className="mt-1.5 text-sm text-dim">
-              Ninguém traduziu esta obra ainda. Quem usar a própria chave NVIDIA
-              aparece aqui, com os números.
+              Ninguém traduziu esta obra ainda. Quem usar a própria chave
+              NVIDIA ou Gemini aparece aqui, com os números.
             </p>
           ) : (
             <ul className="mt-2.5 space-y-2 text-sm">
               {credits.map((c) => (
-                <li key={c.user_id} className="flex items-baseline justify-between gap-3">
-                  <span className="truncate font-medium">{c.username}</span>
+                <li key={`${c.user_id}-${c.provider ?? "nvidia"}`} className="flex items-baseline justify-between gap-3">
+                  <span className="truncate font-medium">
+                    {c.username}
+                    {c.provider ? (
+                      <span className="ml-2 rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-dim">
+                        {c.provider === "gemini" ? "Gemini" : "NVIDIA"}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="shrink-0 text-xs text-dim">
                     {c.chapters_count} capítulo(s) ·{" "}
                     {c.chars_count.toLocaleString("pt-BR")} caracteres

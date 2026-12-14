@@ -43,6 +43,10 @@ export interface RankingRow {
   chars_translated: number;
   novels_count: number;
   donations_count: number;
+  nvidia_chapters?: number;
+  nvidia_chars?: number;
+  gemini_chapters?: number;
+  gemini_chars?: number;
 }
 
 export interface TranslationCredit {
@@ -51,6 +55,7 @@ export interface TranslationCredit {
   username: string;
   chapters_count: number;
   chars_count: number;
+  provider?: string;
 }
 
 export const GENRES = [
