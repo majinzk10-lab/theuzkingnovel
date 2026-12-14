@@ -172,8 +172,19 @@ em segundo plano. É isso que permite navegar/ler enquanto a obra traduz.
   curta por requisição; não mantém um processo contínuo consumindo fila.
   Publicar “só na Vercel” deixa o site no ar, mas a tradução nunca anda.
 - Opções típicas para o worker:
+  - **GitHub Actions (gratuito, opção atual)**: o workflow
+    `.github/workflows/tradutor.yml` acorda a cada 30 minutos, confere a
+    fila no banco e, havendo capítulos, roda `npm run drain` traduzindo um
+    depois do outro por até ~25 minutos. Não precisa de Redis nem de
+    serviço ligado 24h; o preço é a tradução poder levar alguns minutos
+    para começar. Segredos necessários no GitHub (Settings → Secrets and
+    variables → Actions): `NEXT_PUBLIC_SUPABASE_URL`,
+    `SUPABASE_SERVICE_ROLE_KEY` e `CREDENTIALS_MASTER_KEY` (a mesma da
+    Vercel — guarde-a num cofre, ela não pode ser lida de volta dos
+    painéis). Dá para disparar na mão em Actions → Tradutor → Run workflow.
   - **Railway** ou **Render** (serviço do tipo “worker/background” a partir
-    do mesmo repositório, comando de start `npm run worker`);
+    do mesmo repositório, comando de start `npm run worker`), para a
+    tradução começar na hora;
   - **VPS** própria (ex.: uma máquina pequena rodando o processo com um
     gerenciador como `systemd` ou PM2, com reinício automático);
   - Outro provedor de containers/processos contínuos equivalente.
