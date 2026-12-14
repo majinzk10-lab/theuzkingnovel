@@ -8,6 +8,7 @@ import { isProvider, PROVIDER_LABEL, type Provider } from "../providers";
 const PROVIDER_CLIENTS = { nvidia, gemini } as const;
 import { getServiceSupabase } from "../supabase/server";
 import { RateLimitError } from "./translation-core";
+import { isPortugueseParagraph } from "../language";
 
 /**
  * Pipeline único tradução + imagens (mesmo trabalho, mesma chave do
@@ -168,8 +169,9 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     // nome da obra. Sem chave Gemini, simplesmente não gera.
     try {
       await generateCoverIfMissing(j.user_id, j.novel_id, "gemini");
+      await generateSynopsisIfNeeded(j.user_id, j.novel_id);
     } catch (err) {
-      warnings.push(`Capa: ${err instanceof Error ? err.message : "falhou"}`);
+      warnings.push(`Capa/sinopse: ${err instanceof Error ? err.message : "falhou"}`);
     }
 
     await supabase.from("contributions").insert({
@@ -237,4 +239,59 @@ export async function generateCoverIfMissing(
   const url = await uploadImage("covers", `${novel.owner_id}/${novelId}.jpg`, image.base64);
   await supabase.from("novels").update({ cover_url: url }).eq("id", novelId);
   return url;
+}
+
+/**
+ * Sinopse automática só com Gemini, só se precisar: se estiver vazia,
+ * gera a partir do começo da obra; se estiver em outra língua, traduz.
+ * Sinopse já em português não é tocada.
+ */
+export async function generateSynopsisIfNeeded(
+  userId: string,
+  novelId: string,
+): Promise<string | null> {
+  const supabase = getServiceSupabase();
+  const { data: novel } = await supabase
+    .from("novels")
+    .select("*")
+    .eq("id", novelId)
+    .maybeSingle();
+  if (!novel) return null;
+  const current = ((novel.synopsis as string | null) ?? "").trim();
+  if (current && isPortugueseParagraph(current)) return current;
+
+  const { data: credential } = await supabase
+    .from("api_credentials")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("provider", "gemini")
+    .maybeSingle();
+  if (!credential || credential.revoked_at || !credential.consent) return null;
+  const apiKey = decryptSecret(credential.encrypted_key as string);
+
+  let synopsis: string;
+  if (current) {
+    synopsis = await gemini.translateChapter(apiKey, current, []);
+  } else {
+    const { data: chapters } = await supabase
+      .from("chapters")
+      .select("translated_text, original_text")
+      .eq("novel_id", novelId)
+      .order("number", { ascending: true })
+      .limit(3);
+    const sample = (chapters ?? [])
+      .map((c) => (c.translated_text as string) || (c.original_text as string) || "")
+      .join("\n\n")
+      .slice(0, 6000);
+    if (!sample.trim()) return null;
+    synopsis = await gemini.translateParagraph(
+      apiKey,
+      `Escreva uma sinopse curta e chamativa em português brasileiro para a novel "${novel.title}", baseada neste começo:\n\n${sample}`,
+      [],
+    );
+  }
+  synopsis = synopsis.trim();
+  if (!synopsis) return null;
+  await supabase.from("novels").update({ synopsis }).eq("id", novelId);
+  return synopsis;
 }

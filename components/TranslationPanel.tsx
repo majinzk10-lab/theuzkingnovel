@@ -43,7 +43,7 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
   gemini: {
     placeholder: "Cole sua chave da API do Gemini (AIza…)",
     detail:
-      "O Gemini é usado só para gerar a capa automática da obra (com o nome dela). A tradução é só NVIDIA.",
+      "O Gemini é usado só para a capa automática e para a sinopse, se precisar. A tradução dos capítulos é só NVIDIA.",
   },
 };
 
@@ -417,7 +417,7 @@ export function TranslationPanel() {
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
           A chave NVIDIA traduz os capítulos. A chave Gemini é opcional e
-          serve só para a capa automática da obra. As chaves ficam
+          serve só para a capa automática e a sinopse, se precisar. As chaves ficam
           criptografadas, aparecem só mascaradas e nunca são usadas sem seu
           consentimento. Não compartilhe suas chaves em chats.
         </p>
