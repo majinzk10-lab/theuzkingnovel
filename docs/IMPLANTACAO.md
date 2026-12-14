@@ -64,7 +64,19 @@ O esquema do banco (tabelas, índices e políticas de segurança RLS) fica
 versionado no repositório, começando por
 `supabase/migrations/0001_init.sql`.
 
-**Opção A — pelo painel (mais simples para a primeira vez):**
+**Opção C — integração com o GitHub (recomendada, sem copiar SQL):**
+
+1. No painel do Supabase, abra **Project Settings → Integrations**.
+2. Em **GitHub Integration**, clique em **Authorize GitHub** e autorize.
+3. Escolha o repositório do TheuzKingNovel e deixe **Working directory**
+   como `.` (a raiz, onde fica a pasta `supabase/`).
+4. Ative **Deploy to production**, com a branch de produção `main`, e
+   clique em **Enable integration**.
+5. A cada envio para a `main`, o Supabase aplica as migrations novas que
+   ainda não foram aplicadas. Confira em **Table Editor** se as tabelas
+   apareceram e em **Storage** se os buckets foram criados.
+
+**Opção A — pelo painel (manual):**
 
 1. No painel do Supabase, abra **SQL Editor**.
 2. Abra o arquivo `supabase/migrations/0001_init.sql` do repositório, copie
