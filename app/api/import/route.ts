@@ -1,0 +1,112 @@
+import { NextResponse } from "next/server";
+import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
+
+/**
+ * Importação de obra já parseada no navegador (EPUB de texto ou .txt).
+ * Declaração de direitos é obrigatória: só obras próprias, licenciadas,
+ * autorizadas ou em domínio público.
+ */
+interface ImportChapter {
+  number: number;
+  title: string;
+  text: string;
+}
+
+export async function POST(req: Request) {
+  const user = await getUserFromRequest(req);
+  if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+
+  const body = (await req.json().catch(() => ({}))) as {
+    title?: string;
+    author?: string;
+    synopsis?: string;
+    genres?: string[];
+    originalLanguage?: string;
+    isAdult?: boolean;
+    rightsType?: string;
+    rightsDeclaration?: string;
+    sourceFormat?: string;
+    chapters?: ImportChapter[];
+  };
+
+  if (!body.title?.trim()) {
+    return NextResponse.json({ error: "Título é obrigatório." }, { status: 400 });
+  }
+  const allowedRights = ["own", "licensed", "authorized", "public_domain"];
+  if (!body.rightsType || !allowedRights.includes(body.rightsType)) {
+    return NextResponse.json(
+      { error: "Informe o tipo de direito: obra própria, licenciada, autorizada ou domínio público." },
+      { status: 400 },
+    );
+  }
+  if (!body.rightsDeclaration?.trim()) {
+    return NextResponse.json(
+      { error: "A declaração de direitos é obrigatória." },
+      { status: 400 },
+    );
+  }
+  const chapters = (body.chapters ?? []).filter(
+    (c) => c.text && c.text.trim().length > 0,
+  );
+  if (chapters.length === 0) {
+    return NextResponse.json({ error: "Nenhum capítulo com texto." }, { status: 400 });
+  }
+  if (chapters.length > 3000) {
+    return NextResponse.json({ error: "Máximo de 3000 capítulos por importação." }, { status: 400 });
+  }
+
+  const supabase = getServiceSupabase();
+  const { data: novel, error: novelError } = await supabase
+    .from("novels")
+    .insert({
+      owner_id: user.id,
+      title: body.title.trim(),
+      author: body.author?.trim() || null,
+      synopsis: body.synopsis?.trim() || null,
+      genres: body.genres ?? [],
+      original_language: body.originalLanguage || "en",
+      status: "ongoing",
+      is_adult: Boolean(body.isAdult),
+      rights_type: body.rightsType,
+      rights_declaration: body.rightsDeclaration.trim(),
+      source_format: body.sourceFormat ?? "manual",
+      published: true,
+    })
+    .select("id")
+    .single();
+  if (novelError || !novel) {
+    return NextResponse.json(
+      { error: novelError?.message ?? "Falha ao criar a obra." },
+      { status: 500 },
+    );
+  }
+
+  const rows = chapters.map((c, i) => ({
+    novel_id: novel.id,
+    number: c.number ?? i + 1,
+    title: c.title || `Capítulo ${i + 1}`,
+    original_text: c.text,
+    is_translated: false,
+    char_count: c.text.length,
+  }));
+  // Insere em lotes para obras grandes.
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error } = await supabase.from("chapters").insert(rows.slice(i, i + 200));
+    if (error) {
+      return NextResponse.json(
+        { error: `Obra criada, mas capítulos falharam: ${error.message}`, novelId: novel.id },
+        { status: 500 },
+      );
+    }
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: user.id,
+    action: "novel_imported",
+    entity_type: "novel",
+    entity_id: novel.id,
+    metadata: { chapters: rows.length, rights_type: body.rightsType },
+  });
+
+  return NextResponse.json({ novelId: novel.id, chapters: rows.length });
+}

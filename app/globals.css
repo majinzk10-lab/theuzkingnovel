@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: #0b0d12;
+  color: #f3f4f6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fileiras de capas com rolagem lateral, sem barra visível. */
+.rail {
+  scrollbar-width: none;
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+input,
+select,
+textarea {
+  color-scheme: dark;
+}

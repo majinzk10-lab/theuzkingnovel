@@ -1,0 +1,81 @@
+import { NextResponse } from "next/server";
+import { enqueueTranslation, isQueueConfigured } from "@/lib/server/queue";
+import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
+
+/**
+ * Enfileira a tradução dos capítulos pendentes de uma obra.
+ * O trabalho roda no worker (BullMQ/Redis), em segundo plano,
+ * mesmo com a tela fechada. Sem Redis, os jobs ficam registrados
+ * como "queued" e a resposta avisa honestamente.
+ */
+export async function POST(req: Request) {
+  const user = await getUserFromRequest(req);
+  if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+
+  const body = (await req.json().catch(() => ({}))) as {
+    novelId?: string;
+    chapterIds?: string[];
+  };
+  if (!body.novelId) {
+    return NextResponse.json({ error: "novelId é obrigatório." }, { status: 400 });
+  }
+
+  const supabase = getServiceSupabase();
+
+  const { data: credential } = await supabase
+    .from("api_credentials")
+    .select("consent, revoked_at")
+    .eq("user_id", user.id)
+    .eq("provider", "nvidia")
+    .maybeSingle();
+  if (!credential || credential.revoked_at || !credential.consent) {
+    return NextResponse.json(
+      { error: "Cadastre sua chave NVIDIA na aba Tradução (menu ⋮) antes de traduzir." },
+      { status: 400 },
+    );
+  }
+
+  let query = supabase
+    .from("chapters")
+    .select("id, number, is_translated")
+    .eq("novel_id", body.novelId)
+    .order("number", { ascending: true });
+  if (body.chapterIds?.length) query = query.in("id", body.chapterIds);
+  const { data: chapters, error } = await query;
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // Pendentes: não traduzidos. Capítulos traduzidos sem imagem também
+  // entram (o pipeline completa imagens/repara idioma sem regenerar).
+  const pending = (chapters ?? []).filter((c) => !c.is_translated);
+  const targets = body.chapterIds?.length ? (chapters ?? []) : pending;
+  if (targets.length === 0) {
+    return NextResponse.json({ queued: 0 });
+  }
+
+  const rows = targets.map((c) => ({
+    user_id: user.id,
+    novel_id: body.novelId,
+    chapter_id: c.id,
+    status: "queued",
+  }));
+  const { data: jobs, error: insertError } = await supabase
+    .from("translation_jobs")
+    .insert(rows)
+    .select("id");
+  if (insertError) {
+    return NextResponse.json({ error: insertError.message }, { status: 500 });
+  }
+
+  let enqueued = 0;
+  for (const job of jobs ?? []) {
+    if (await enqueueTranslation(job.id as string)) enqueued++;
+  }
+
+  return NextResponse.json({
+    queued: jobs?.length ?? 0,
+    enqueued,
+    warning: isQueueConfigured()
+      ? undefined
+      : "Fila registrada, mas o worker/Redis ainda não está configurado no servidor — a tradução começa quando ele estiver no ar.",
+  });
+}
