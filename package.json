@@ -28,7 +28,8 @@
     "test": "tsx --test tests/*.test.ts",
     "worker": "tsx scripts/worker.ts",
     "prebuild": "node scripts/generate-icons.mjs",
-    "predev": "node scripts/generate-icons.mjs"
+    "predev": "node scripts/generate-icons.mjs",
+    "drain": "tsx scripts/drain-queue.ts"
   },
   "version": "0.1.0"
 }
