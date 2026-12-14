@@ -226,7 +226,11 @@ em segundo plano. É isso que permite navegar/ler enquanto a obra traduz.
    `NEXT_PUBLIC_SUPABASE_ANON_KEY` não bate com o projeto: copie de novo a
    publishable key em **Supabase → Settings → API Keys** (só a chave,
    começando com `sb_publishable_`, sem aspas nem texto junto), corrija o
-   valor na Vercel e faça um novo deploy.
+   valor na Vercel e faça um novo deploy. Se responder **“Forbidden use of
+   secret API key in browser”**, a secret key foi parar na variável
+   pública: corrija `NEXT_PUBLIC_SUPABASE_ANON_KEY` com a publishable key,
+   gere uma secret nova para `SUPABASE_SERVICE_ROLE_KEY`, apague a secret
+   antiga no Supabase e faça um novo deploy.
 5. Clique em **Deploy** e aguarde o build. Se falhar, leia o log do build:
    erro de TypeScript, variável ausente e import quebrado são as causas
    mais comuns.
