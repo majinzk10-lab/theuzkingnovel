@@ -214,6 +214,12 @@ em segundo plano. É isso que permite navegar/ler enquanto a obra traduz.
 4. Em **Environment Variables**, cadastre **todas** as variáveis da seção 5
    (ambiente **Production**; se quiser, valores separados para **Preview**).
    Variável faltando = funcionalidade quebrada ou “configuração pendente”.
+   Os nomes são sensíveis a maiúsculas: cadastre exatamente como na seção 5
+   (ex.: `NEXT_PUBLIC_SUPABASE_URL`, nunca em minúsculas). No Supabase atual,
+   a **publishable key** (`sb_publishable_...`) entra em
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY` e a **secret key** (`sb_secret_...`) em
+   `SUPABASE_SERVICE_ROLE_KEY`. Depois de cadastrar ou corrigir variáveis,
+   faça um novo deploy a partir do GitHub para elas entrarem no build.
 5. Clique em **Deploy** e aguarde o build. Se falhar, leia o log do build:
    erro de TypeScript, variável ausente e import quebrado são as causas
    mais comuns.
