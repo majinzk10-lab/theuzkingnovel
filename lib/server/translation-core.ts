@@ -7,6 +7,16 @@ import { findNonPortugueseParagraphs, isPortugueseParagraph } from "../language"
  * a função de chat (texto) e a de imagem.
  */
 
+/** Limite de requisições do provedor (HTTP 429): esperar, não falhar. */
+export class RateLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RateLimitError";
+  }
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export type ChatFn = (
   messages: { role: string; content: string }[],
   opts?: { maxTokens?: number; temperature?: number },

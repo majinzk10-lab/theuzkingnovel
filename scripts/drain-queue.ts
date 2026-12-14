@@ -12,6 +12,7 @@
  */
 import { processTranslationJob } from "../lib/server/pipeline";
 import { getServiceSupabase } from "../lib/supabase/server";
+import { RateLimitError, sleep } from "../lib/server/translation-core";
 
 const BUDGET_MINUTES = Number(process.env.DRAIN_MINUTES ?? "25");
 
@@ -47,11 +48,19 @@ async function main() {
       done++;
       console.log(`[tradutor] job ${jobId} concluído (${done} nesta rodada).`);
     } catch (err) {
+      if (err instanceof RateLimitError) {
+        // Limite do provedor: encerra a rodada em vez de queimar a fila
+        // inteira com 429. O restante continua na próxima rodada.
+        console.error(`[tradutor] limite do provedor, encerrando a rodada: ${err.message}`);
+        break;
+      }
       // O pipeline já registra o erro no job; segue para o próximo.
       console.error(
         `[tradutor] job ${jobId} falhou: ${err instanceof Error ? err.message : err}`,
       );
     }
+    // Respiro entre capítulos para não estourar o limite da API.
+    await sleep(3_000);
   }
 
   console.log(

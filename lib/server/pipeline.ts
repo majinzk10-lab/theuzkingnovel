@@ -7,6 +7,7 @@ import { isProvider, PROVIDER_LABEL, type Provider } from "../providers";
 /** Mesmo esquema nos dois provedores: traduz + imagens no mesmo trabalho. */
 const PROVIDER_CLIENTS = { nvidia, gemini } as const;
 import { getServiceSupabase } from "../supabase/server";
+import { RateLimitError } from "./translation-core";
 
 /**
  * Pipeline único tradução + imagens (mesmo trabalho, mesma chave do
@@ -258,9 +259,11 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido.";
+    // Limite do provedor não é erro do capítulo: volta para a fila.
+    const status = err instanceof RateLimitError ? "queued" : "failed";
     await supabase
       .from("translation_jobs")
-      .update({ status: "failed", error: message })
+      .update({ status, error: message })
       .eq("id", jobId);
     throw err;
   }

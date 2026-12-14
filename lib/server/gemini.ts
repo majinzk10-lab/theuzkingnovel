@@ -6,6 +6,7 @@ import {
   type ChatFn,
   type GeneratedImage,
   type ScenePrompt,
+  RateLimitError,
 } from "./translation-core";
 
 export { coverPrompt, scenePrompt } from "./translation-core";
@@ -71,7 +72,7 @@ function geminiError(status: number, detail: string, context: string): Error {
     );
   }
   if (status === 429 || lower.includes("quota") || lower.includes("rate limit")) {
-    return new Error(
+    return new RateLimitError(
       `Limite/cota do Gemini atingido (${context}). ` +
         "O restante fica na fila para continuar depois.",
     );

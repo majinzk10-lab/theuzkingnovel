@@ -6,6 +6,8 @@ import {
   type ChatFn,
   type GeneratedImage,
   type ScenePrompt,
+  RateLimitError,
+  sleep,
 } from "./translation-core";
 
 export { coverPrompt, scenePrompt } from "./translation-core";
@@ -43,7 +45,10 @@ export const IMAGE_MODELS: string[] = [
 
 function chatFn(apiKey: string): ChatFn {
   return async (messages, opts = {}) => {
-    const res = await fetch(CHAT_URL, {
+    // 429 = limite de requisições da conta NVIDIA: espera e tenta de novo
+    // (15s, 30s, 60s, 90s) em vez de falhar o capítulo.
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(CHAT_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -59,16 +64,32 @@ function chatFn(apiKey: string): ChatFn {
         chat_template_kwargs: { enable_thinking: false },
       }),
     });
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      throw new Error(`NVIDIA tradução HTTP ${res.status}: ${detail.slice(0, 300)}`);
+      if (res.status === 429) {
+        const detail = await res.text().catch(() => "");
+        if (attempt >= 4) {
+          throw new RateLimitError(
+            `Limite de requisições da NVIDIA atingido (HTTP 429). ` +
+              `O capítulo volta para a fila e continua depois. ${detail.slice(0, 120)}`,
+          );
+        }
+        const retryAfter = Number(res.headers.get("retry-after"));
+        const waitMs =
+          retryAfter > 0 ? retryAfter * 1000 : [15_000, 30_000, 60_000, 90_000][attempt];
+        console.log(`[nvidia] 429, aguardando ${Math.round(waitMs / 1000)}s…`);
+        await sleep(waitMs);
+        continue;
+      }
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        throw new Error(`NVIDIA tradução HTTP ${res.status}: ${detail.slice(0, 300)}`);
+      }
+      const json = (await res.json()) as {
+        choices?: { message?: { content?: string } }[];
+      };
+      const content = json.choices?.[0]?.message?.content?.trim() ?? "";
+      if (!content) throw new Error("A NVIDIA API respondeu sem texto de tradução.");
+      return content;
     }
-    const json = (await res.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const content = json.choices?.[0]?.message?.content?.trim() ?? "";
-    if (!content) throw new Error("A NVIDIA API respondeu sem texto de tradução.");
-    return content;
   };
 }
 
