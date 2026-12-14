@@ -94,8 +94,12 @@ export async function processTranslationJob(jobId: string): Promise<void> {
           .order("last_used_at", { ascending: true, nullsFirst: true }),
       ]);
     const pool = credentialRows ?? [];
-    const credential =
-      pool.find((c) => c.user_id === j.user_id) ?? pool[0];
+    // Ordem: chaves de quem pediu primeiro, depois as doadas.
+    const candidates = [
+      ...pool.filter((c) => c.user_id === j.user_id),
+      ...pool.filter((c) => c.user_id !== j.user_id),
+    ];
+    let credential = candidates[0];
     const imageCredential = (credentialRows ?? []).find(
       (c) => c.provider === imageProvider,
     );
@@ -132,37 +136,50 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       }
     }
 
-    const apiKey = decryptSecret(credential.encrypted_key as string);
-    await supabase
-      .from("api_credentials")
-      .update({ last_used_at: new Date().toISOString() })
-      .eq("id", credential.id);
-
     const { data: glossaryRows } = await supabase
       .from("glossaries")
       .select("term, translation")
       .eq("novel_id", j.novel_id);
     const glossary = glossaryRows ?? [];
 
-    // 1) Texto: traduz (ou repara trechos em outra língua) e valida pt-BR.
-    let translatedText: string;
+    // 1) Texto com revezamento de chaves: se uma bater no limite (429),
+    // tenta a próxima chave do pool antes de devolver para a fila.
+    let translatedText = "";
     const existingText = (chapter.translated_text as string | null) ?? "";
     const isRefusal =
       /não posso (fornecer|traduzir|reproduzir)|resumo geral dos acontecimentos/i.test(
         existingText,
       );
-    if (chapter.is_translated && existingText && !isRefusal) {
-      const repaired = await client.repairNonPortugueseParagraphs(
-        apiKey,
-        chapter.translated_text as string,
-        glossary,
-      );
-      translatedText = repaired.text;
-    } else {
-      const original = (chapter.original_text as string | null) ?? "";
-      if (!original.trim()) throw new Error("Capítulo sem texto original.");
-      translatedText = await client.translateChapter(apiKey, original, glossary);
+    let lastError: unknown = null;
+    for (const candidate of candidates) {
+      credential = candidate;
+      const apiKey = decryptSecret(candidate.encrypted_key as string);
+      await supabase
+        .from("api_credentials")
+        .update({ last_used_at: new Date().toISOString() })
+        .eq("id", candidate.id);
+      try {
+        if (chapter.is_translated && existingText && !isRefusal) {
+          const repaired = await client.repairNonPortugueseParagraphs(
+            apiKey,
+            chapter.translated_text as string,
+            glossary,
+          );
+          translatedText = repaired.text;
+        } else {
+          const original = (chapter.original_text as string | null) ?? "";
+          if (!original.trim()) throw new Error("Capítulo sem texto original.");
+          translatedText = await client.translateChapter(apiKey, original, glossary);
+        }
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err;
+        if (err instanceof RateLimitError) continue;
+        throw err;
+      }
     }
+    if (lastError) throw lastError;
 
     const warnings: string[] = [];
 

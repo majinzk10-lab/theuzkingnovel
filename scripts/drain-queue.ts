@@ -76,11 +76,11 @@ async function main() {
         console.log(`[tradutor] pista ${laneId} concluiu job ${jobId} (${done} nesta rodada).`);
       } catch (err) {
         if (err instanceof RateLimitError) {
-          // Limite do provedor: para de pegar jobs novos nesta rodada;
-          // o capítulo já voltou para a fila pelo pipeline.
-          console.error(`[tradutor] limite do provedor, encerrando a rodada: ${err.message}`);
-          rateLimited = true;
-          return;
+          // Todas as chaves no limite: espera 60s e continua a rodada
+          // (tradutor contínuo, sem encerrar nem esperar horário).
+          console.error(`[tradutor] limite em todas as chaves, esperando 60s: ${err.message}`);
+          await sleep(60_000);
+          continue;
         }
         console.error(
           `[tradutor] job ${jobId} falhou: ${err instanceof Error ? err.message : err}`,
