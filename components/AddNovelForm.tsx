@@ -14,7 +14,7 @@ interface Parsed {
   language?: string;
   coverDataUrl?: string;
   chapters: { number: number; title: string; text: string }[];
-  format: "epub";
+  format: "epub" | "link";
 }
 
 /** Adicionar novel via EPUB de texto, com prévia e declaração de direitos. */
@@ -29,6 +29,39 @@ export function AddNovelForm() {
   const [rightsType, setRightsType] = useState("");
   const [rightsDeclaration, setRightsDeclaration] = useState("");
   const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState("");
+
+  async function onLink() {
+    const supabase = getBrowserSupabase();
+    const { data: session } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
+    if (!session.session) {
+      toast("Entre na sua conta para adicionar pelo link.", "error");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/import-url", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.session.access_token}`,
+        },
+        body: JSON.stringify({ url: link }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Falha ao ler o link.");
+      setParsed({ ...json, format: "link" });
+      setTitle(json.title ?? "");
+      toast(
+        `Link lido: ${json.chapters.length} capítulo(s) com texto. Confira a prévia e declare os direitos.`,
+        "success",
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Falha ao ler o link.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function onFile(file: File) {
     setBusy(true);
@@ -110,9 +143,28 @@ export function AddNovelForm() {
       <div className="rounded-2xl border border-dashed border-line bg-surface p-5 text-center">
         <p className="section-title">Só novels em texto</p>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Envie um EPUB de novel em texto. EPUB só de imagens
-          (mangá/manhwa) é recusado.
+          Envie um EPUB de novel em texto ou cole o link da obra num site
+          público/livre (página com a lista de capítulos, sem login).
+          EPUB só de imagens (mangá/manhwa) é recusado.
         </p>
+        <div className="mx-auto mt-4 flex max-w-xl flex-col gap-2 sm:flex-row">
+          <input
+            type="url"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            placeholder="https://site-publico.com/obra/nome-da-novel"
+            aria-label="Link da obra"
+            className="input flex-1"
+          />
+          <button
+            type="button"
+            onClick={onLink}
+            disabled={busy || !link.trim()}
+            className="btn-ghost"
+          >
+            {busy ? "Lendo link…" : "Ler link"}
+          </button>
+        </div>
         <label className="btn-primary mt-4 cursor-pointer">
           <Upload className="h-4 w-4" aria-hidden />
           {busy ? "Lendo arquivo…" : "Escolher EPUB"}
