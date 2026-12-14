@@ -34,7 +34,7 @@ const CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 const IMAGE_BASE = "https://ai.api.nvidia.com/v1/genai";
 
 export const TRANSLATION_MODEL =
-  process.env.NVIDIA_TRANSLATION_MODEL ?? "nvidia/nemotron-3.5-lightning-30b-a3b";
+  process.env.NVIDIA_TRANSLATION_MODEL ?? "nvidia/nemotron-3-ultra-550b-a55b";
 
 export const IMAGE_MODELS: string[] = [
   process.env.NVIDIA_IMAGE_MODEL ?? "black-forest-labs/flux.2-klein-4b",
