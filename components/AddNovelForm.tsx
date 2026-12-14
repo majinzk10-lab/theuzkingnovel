@@ -87,6 +87,11 @@ export function AddNovelForm() {
         }),
       });
       const json = await res.json().catch(() => ({}));
+      if (res.status === 409 && json.existingNovelId) {
+        toast(json.error ?? "Esta obra já está adicionada.", "error");
+        window.location.href = `/obra/${json.existingNovelId}`;
+        return;
+      }
       if (!res.ok) throw new Error(json.error ?? "Falha ao importar.");
       toast(`Obra publicada com ${json.chapters} capítulo(s).`, "success");
       window.location.href = `/obra/${json.novelId}`;

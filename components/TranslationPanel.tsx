@@ -56,14 +56,25 @@ export function TranslationPanel() {
       .from("translation_jobs")
       .select("id, status, error, created_at, novels(title), chapters(number)")
       .eq("user_id", session.session.user.id)
-      .order("created_at", { ascending: false })
-      .limit(20);
+      .order("created_at", { ascending: true })
+      .limit(300);
     setJobs((data ?? []) as unknown as JobRow[]);
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Ao vivo: enquanto houver capítulo na fila ou traduzindo, atualiza a
+  // cada 4 segundos para mostrar o tradutor trabalhando.
+  const hasActive = jobs.some(
+    (j) => j.status === "queued" || j.status === "processing",
+  );
+  useEffect(() => {
+    if (!hasActive) return;
+    const timer = setInterval(load, 4000);
+    return () => clearInterval(timer);
+  }, [hasActive, load]);
 
   async function saveKey(e: React.FormEvent) {
     e.preventDefault();
@@ -199,16 +210,85 @@ export function TranslationPanel() {
         {jobs.length === 0 ? (
           <p className="mt-3 text-sm text-white/55">Nenhum trabalho ainda.</p>
         ) : (
-          <ul className="mt-4 space-y-2 text-sm">
-            {jobs.map((job) => (
-              <li key={job.id} className="flex items-baseline justify-between gap-3">
-                <span className="truncate">
-                  {job.novels?.title ?? "Obra"} · capítulo {job.chapters?.number ?? "?"}
-                </span>
-                <span className="shrink-0 text-xs text-white/55">{job.status}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            {(() => {
+              const processing = jobs.filter((j) => j.status === "processing");
+              const queued = jobs.filter((j) => j.status === "queued").length;
+              const done = jobs.filter((j) =>
+                ["completed", "published"].includes(j.status),
+              ).length;
+              const failed = jobs.filter((j) => j.status === "failed").length;
+              const total = jobs.length;
+              return (
+                <div className="mt-4 space-y-2">
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    {processing.length > 0 ? (
+                      <>
+                        <span className="relative flex h-2.5 w-2.5">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                        </span>
+                        Traduzindo agora: {processing[0].novels?.title ?? "Obra"} ·
+                        capítulo {processing[0].chapters?.number ?? "?"}
+                      </>
+                    ) : queued > 0 ? (
+                      "Aguardando o tradutor acordar…"
+                    ) : (
+                      "Tradutor livre."
+                    )}
+                  </p>
+                  <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-royal-purple transition-all duration-700"
+                      style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-white/55">
+                    {done} de {total} capítulo(s) prontos · {queued} na fila
+                    {failed > 0 ? ` · ${failed} com erro` : ""}
+                    {hasActive ? " · atualizando ao vivo" : ""}
+                  </p>
+                </div>
+              );
+            })()}
+            <ul className="mt-4 max-h-96 space-y-2 overflow-auto text-sm">
+              {[...jobs]
+                .sort((a, b) => {
+                  const rank = (j: JobRow) =>
+                    j.status === "processing" ? 0 : j.status === "queued" ? 1 : 2;
+                  return rank(a) - rank(b);
+                })
+                .slice(0, 60)
+                .map((job) => (
+                  <li key={job.id} className="flex items-baseline justify-between gap-3">
+                    <span className="truncate">
+                      {job.novels?.title ?? "Obra"} · capítulo {job.chapters?.number ?? "?"}
+                    </span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                        job.status === "processing"
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : job.status === "queued"
+                            ? "bg-amber-500/15 text-amber-300"
+                            : job.status === "failed"
+                              ? "bg-red-500/15 text-red-300"
+                              : "bg-white/10 text-white/60"
+                      }`}
+                    >
+                      {job.status === "processing"
+                        ? "Traduzindo…"
+                        : job.status === "queued"
+                          ? "Na fila"
+                          : job.status === "failed"
+                            ? "Erro"
+                            : job.status === "paused"
+                              ? "Pausado"
+                              : "Pronto"}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </>
         )}
       </section>
     </div>

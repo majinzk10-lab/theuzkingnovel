@@ -56,6 +56,30 @@ export async function POST(req: Request) {
   }
 
   const supabase = getServiceSupabase();
+
+  // Obra igual já adicionada? Compara o título normalizado (sem acento,
+  // pontuação ou maiúsculas) com o catálogo inteiro.
+  const normalize = (t: string) =>
+    t
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const { data: existing } = await supabase.from("novels").select("id, title");
+  const duplicate = (existing ?? []).find(
+    (n) => normalize(n.title as string) === normalize(body.title!.trim()),
+  );
+  if (duplicate) {
+    return NextResponse.json(
+      {
+        error: `Esta obra já está adicionada: “${duplicate.title}”.`,
+        existingNovelId: duplicate.id,
+      },
+      { status: 409 },
+    );
+  }
+
   const { data: novel, error: novelError } = await supabase
     .from("novels")
     .insert({

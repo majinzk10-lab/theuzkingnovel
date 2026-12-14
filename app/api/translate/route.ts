@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enqueueTranslation, isQueueConfigured } from "@/lib/server/queue";
+import { wakeTranslator } from "@/lib/server/dispatch";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
 
 /**
@@ -63,7 +64,9 @@ export async function POST(req: Request) {
   const targets = wanted.filter((c) => !activeChapterIds.has(c.id));
   const alreadyQueued = wanted.length - targets.length;
   if (targets.length === 0) {
-    return NextResponse.json({ queued: 0, alreadyQueued });
+    // Já está na fila: acorda o tradutor mesmo assim, para começar já.
+    const translatorWoken = await wakeTranslator();
+    return NextResponse.json({ queued: 0, alreadyQueued, translatorWoken });
   }
 
   const rows = targets.map((c) => ({
@@ -84,10 +87,13 @@ export async function POST(req: Request) {
   for (const job of jobs ?? []) {
     if (await enqueueTranslation(job.id as string)) enqueued++;
   }
+  // Acorda o tradutor gratuito na hora (segundos), sem esperar o horário.
+  const translatorWoken = await wakeTranslator();
 
   return NextResponse.json({
     queued: jobs?.length ?? 0,
     alreadyQueued,
+    translatorWoken,
     enqueued,
     warning: isQueueConfigured()
       ? undefined
