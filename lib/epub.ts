@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { dedupeConsecutiveParagraphs } from "./text";
 
 /**
  * Validação e extração básica de EPUB no navegador.
@@ -25,7 +26,8 @@ export interface EpubImportResult {
 }
 
 function stripHtml(html: string): string {
-  return html
+  return dedupeConsecutiveParagraphs(
+    html
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<\/(p|div|h[1-6]|li|blockquote)>/gi, "\n\n")
@@ -37,8 +39,9 @@ function stripHtml(html: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+      .replace(/\n{3,}/g, "\n\n")
+      .trim(),
+  );
 }
 
 function firstTag(xml: string, tag: string): string | undefined {

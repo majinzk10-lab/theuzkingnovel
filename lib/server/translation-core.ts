@@ -1,4 +1,5 @@
 import { findNonPortugueseParagraphs, isPortugueseParagraph } from "../language";
+import { dedupeConsecutiveParagraphs } from "../text";
 
 /**
  * Núcleo de tradução compartilhado entre provedores (NVIDIA e Gemini):
@@ -37,6 +38,9 @@ export const TRANSLATE_SYSTEM = [
   "Traduza o texto para português brasileiro (pt-BR), fielmente, sem censurar",
   "nem suavizar conteúdo adulto (+18) quando ele existir no original.",
   "Preserve nomes próprios, quebras de parágrafo e diálogos.",
+  "Mantenha exatamente o mesmo número de parágrafos do original, na mesma ordem.",
+  "Nunca repita um parágrafo, nunca junte dois parágrafos em um, nunca invente texto.",
+  "Mantenha os nomes de personagens e lugares sempre iguais em todo o capítulo.",
   "Responda SOMENTE com a tradução, sem comentários, sem o texto original.",
 ].join(" ");
 
@@ -149,7 +153,7 @@ export async function translateChapterWith(
         `(índices ${remaining.map((r) => r.index).join(", ")}). Tente novamente.`,
     );
   }
-  return result.join("\n\n");
+  return dedupeConsecutiveParagraphs(result.join("\n\n"));
 }
 
 /** Repara só os parágrafos em outra língua, sem tocar nos demais nem nas imagens. */

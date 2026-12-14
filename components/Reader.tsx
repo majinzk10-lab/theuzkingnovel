@@ -1,5 +1,6 @@
 "use client";
 
+import { dedupeConsecutiveParagraphs } from "@/lib/text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -86,7 +87,7 @@ export function Reader({
   const restored = useRef(false);
 
   const paragraphs = useMemo(
-    () => text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
+    () => dedupeConsecutiveParagraphs(text).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
     [text],
   );
   const imagesByParagraph = useMemo(() => {
