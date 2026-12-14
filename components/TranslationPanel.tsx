@@ -17,6 +17,7 @@ interface CredentialStatus {
 
 interface JobRow {
   id: string;
+  chapter_id?: string;
   status: string;
   provider?: string | null;
   image_provider?: string | null;
@@ -270,11 +271,14 @@ export function TranslationPanel() {
     }
     const { data } = await supabase
       .from("translation_jobs")
-      .select("id, status, provider, image_provider, error, created_at, novels(title), chapters(number)")
+      .select("id, chapter_id, status, provider, image_provider, error, created_at, novels(title), chapters(number)")
       .eq("user_id", session.session.user.id)
       .order("created_at", { ascending: true })
       .limit(300);
-    setJobs((data ?? []) as unknown as JobRow[]);
+    const rows = (data ?? []) as unknown as JobRow[];
+    const latestByChapter = new Map<string, JobRow>();
+    for (const row of rows) latestByChapter.set(row.chapter_id ?? row.id, row);
+    setJobs([...latestByChapter.values()]);
     const { data: novelRows } = await supabase
       .from("novels")
       .select("id, title")
