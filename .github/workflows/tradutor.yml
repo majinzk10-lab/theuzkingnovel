@@ -1,0 +1,57 @@
+name: Tradutor (fila de tradução)
+
+# Worker gratuito: o GitHub acorda o tradutor a cada 30 minutos.
+# Se a fila estiver vazia, a execução termina em segundos (checagem rápida
+# antes de instalar qualquer coisa), economizando os minutos gratuitos.
+# Também pode ser disparado na mão em Actions -> Tradutor -> Run workflow.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: tradutor
+  cancel-in-progress: false
+
+jobs:
+  traduzir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      CREDENTIALS_MASTER_KEY: ${{ secrets.CREDENTIALS_MASTER_KEY }}
+      NVIDIA_TRANSLATION_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      NVIDIA_IMAGE_MODEL: black-forest-labs/flux.2-klein-4b
+    steps:
+      - name: Verificar se há capítulos na fila
+        id: fila
+        run: |
+          resposta=$(curl -s "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/translation_jobs?status=eq.queued&select=id&limit=1" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY")
+          echo "Resposta da fila: $resposta"
+          if [ "$resposta" = "[]" ]; then
+            echo "tem_job=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "tem_job=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Baixar o código
+        if: steps.fila.outputs.tem_job == 'true'
+        uses: actions/checkout@v4
+
+      - name: Preparar Node.js
+        if: steps.fila.outputs.tem_job == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        if: steps.fila.outputs.tem_job == 'true'
+        run: npm ci
+
+      - name: Traduzir capítulos da fila
+        if: steps.fila.outputs.tem_job == 'true'
+        run: npm run drain
