@@ -361,14 +361,22 @@ export function TranslationPanel() {
     }
   }
 
-  async function retryFailed() {
+  async function retryFailed(switchProvider = false) {
     const supabase = getBrowserSupabase();
     if (!supabase) return;
     const { data: session } = await supabase.auth.getSession();
     if (!session.session) return;
     const res = await fetch("/api/translate/retry-failed", {
       method: "POST",
-      headers: { Authorization: `Bearer ${session.session.access_token}` },
+      headers: {
+        Authorization: `Bearer ${session.session.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(
+        switchProvider
+          ? { provider: effectiveProvider, imageProvider: effectiveImageProvider }
+          : {},
+      ),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -377,7 +385,7 @@ export function TranslationPanel() {
     }
     toast(
       json.requeued > 0
-        ? `${json.requeued} capítulo(s) com erro de volta na fila.`
+        ? `${json.requeued} capítulo(s) na fila${switchProvider ? ` com ${PROVIDER_LABEL[effectiveProvider]}` : ""}. Tradutor acordando…`
         : "Nenhum capítulo com erro.",
       "success",
     );
@@ -553,7 +561,7 @@ export function TranslationPanel() {
                     {failed > 0 ? ` · ${failed} com erro` : ""}
                     {hasActive ? " · atualizando ao vivo" : ""}
                   </p>
-                  {failed > 0 && (
+                  {(failed > 0 || queued > 0) && (
                     <div className="space-y-2">
                       {(() => {
                         const errors = jobs
@@ -568,9 +576,16 @@ export function TranslationPanel() {
                           </p>
                         ) : null;
                       })()}
-                      <button onClick={retryFailed} className="btn-ghost text-sm">
-                        Recolocar os com erro na fila
-                      </button>
+                      {failed > 0 && (
+                        <button onClick={() => retryFailed(false)} className="btn-ghost text-sm">
+                          Recolocar os com erro na fila
+                        </button>
+                      )}
+                      {configuredProviders.length > 0 && (
+                        <button onClick={() => retryFailed(true)} className="btn-primary text-sm">
+                          Trocar a fila para {PROVIDER_LABEL[effectiveProvider]} e acordar
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
