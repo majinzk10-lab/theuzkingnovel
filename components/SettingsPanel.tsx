@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BarChart3, Bell, BookMarked, Heart, Languages } from "lucide-react";
+import { BarChart3, Bell, BookMarked, CopyX, Heart, Languages } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { GuideSteps } from "./GuideSteps";
 import { useToast } from "./Toasts";
@@ -31,6 +31,33 @@ export function SettingsPanel() {
   const [busy, setBusy] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
+  const [deduping, setDeduping] = useState(false);
+
+  async function removeDuplicates() {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) return;
+    setDeduping(true);
+    try {
+      const res = await fetch("/api/novels/dedupe", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.session.access_token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Falha ao remover duplicadas.");
+      toast(
+        json.removed > 0
+          ? `${json.removed} obra(s) duplicada(s) removida(s). Ficou a melhor cópia de cada nome.`
+          : "Nenhuma obra duplicada encontrada.",
+        "success",
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Erro ao remover duplicadas.", "error");
+    } finally {
+      setDeduping(false);
+    }
+  }
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
@@ -191,6 +218,23 @@ export function SettingsPanel() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="panel p-4 sm:p-5" aria-label="Catálogo">
+        <h2 className="section-title flex items-center gap-2">
+          <CopyX className="h-5 w-5 text-accent2" /> Catálogo
+        </h2>
+        <p className="mt-1 text-sm text-dim">
+          Obras com o mesmo nome: fica a melhor cópia (mais capítulos
+          traduzidos) e as outras são removidas.
+        </p>
+        <button
+          onClick={removeDuplicates}
+          disabled={deduping}
+          className="btn-primary mt-3 disabled:opacity-50"
+        >
+          {deduping ? "Removendo…" : "Remover obras duplicadas"}
+        </button>
       </section>
 
       <section aria-label="Guia completo do site">
