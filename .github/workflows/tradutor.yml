@@ -34,7 +34,7 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       CREDENTIALS_MASTER_KEY: ${{ secrets.CREDENTIALS_MASTER_KEY }}
-      NVIDIA_TRANSLATION_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      NVIDIA_TRANSLATION_MODEL: nvidia/nemotron-3-ultra-550b-a55b
       NVIDIA_IMAGE_MODEL: black-forest-labs/flux.2-klein-4b
       DRAIN_CONCURRENCY: "2"
       DRAIN_MINUTES: "340"
