@@ -142,82 +142,12 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       .eq("novel_id", j.novel_id);
     const glossary = glossaryRows ?? [];
 
-    // 1) Texto com revezamento de chaves: se uma bater no limite (429),
-    // tenta a próxima chave do pool antes de devolver para a fila.
-    let translatedText = "";
-    const existingText = (chapter.translated_text as string | null) ?? "";
-    const isRefusal =
-      /não posso (fornecer|traduzir|reproduzir)|resumo geral dos acontecimentos/i.test(
-        existingText,
-      );
-    let lastError: unknown = null;
-    for (const candidate of candidates) {
-      credential = candidate;
-      const apiKey = decryptSecret(candidate.encrypted_key as string);
-      await supabase
-        .from("api_credentials")
-        .update({ last_used_at: new Date().toISOString() })
-        .eq("id", candidate.id);
-      try {
-        if (chapter.is_translated && existingText && !isRefusal) {
-          const repaired = await client.repairNonPortugueseParagraphs(
-            apiKey,
-            chapter.translated_text as string,
-            glossary,
-          );
-          translatedText = repaired.text;
-        } else {
-          const original = (chapter.original_text as string | null) ?? "";
-          if (!original.trim()) throw new Error("Capítulo sem texto original.");
-          translatedText = await client.translateChapter(apiKey, original, glossary);
-        }
-        lastError = null;
-        break;
-      } catch (err) {
-        lastError = err;
-        if (err instanceof RateLimitError) continue;
-        throw err;
-      }
-    }
-    if (lastError) throw lastError;
-
+    // Sem tradução de capítulos: leitura pelo navegador.
+    // O trabalho só gera a capa da obra (e sinopse se precisar).
     const warnings: string[] = [];
-
-    // Nome do capítulo vindo do texto: "Capítulo 29. Pedido de
-    // Exploração (5)" vira o título, em vez de só o número.
-    const titleMatch = translatedText
-      .split(/\n{2,}/)
-      .slice(0, 4)
-      .join("\n")
-      .match(
-        /(?:cap[ií]tulo|chapter)\s*\d+\s*[.\-–—:]\s*([^\n]{2,80})/i,
-      );
-    const chapterTitle = titleMatch
-      ? `${chapter.number} - ${titleMatch[1].trim()}`
-      : undefined;
-
-    // 3) Publica o capítulo.
-    const now = new Date().toISOString();
-    const { error: updateError } = await supabase
-      .from("chapters")
-      .update({
-        translated_text: translatedText,
-        is_translated: true,
-        language_status: "published",
-        translated_by: credential.user_id,
-        translated_with: provider,
-        char_count: translatedText.length,
-        published_at: chapter.published_at ?? now,
-        ...(chapterTitle ? { title: chapterTitle } : {}),
-      })
-      .eq("id", j.chapter_id);
-    if (updateError) throw new Error(updateError.message);
-
-    // Capa automática só com Gemini (único uso dele): se a obra ainda
-    // não tem capa e o usuário cadastrou a chave Gemini, gera com o
-    // nome da obra. Sem chave Gemini, simplesmente não gera.
+    const translatedText = (chapter.original_text as string | null) ?? "";
     try {
-      await generateCoverIfMissing(j.user_id, j.novel_id, "gemini");
+      await generateCoverIfMissing(j.user_id, j.novel_id, "nvidia");
       await generateSynopsisIfNeeded(j.user_id, j.novel_id);
     } catch (err) {
       warnings.push(`Capa/sinopse: ${err instanceof Error ? err.message : "falhou"}`);
@@ -245,8 +175,8 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     await supabase.from("notifications").insert({
       user_id: j.user_id,
       type: "translation_completed",
-      title: "Capítulo traduzido",
-      body: `"${novel.title}" capítulo ${chapter.number} traduzido.`,
+      title: "Capa gerada",
+      body: `"${novel.title}": capa gerada com IA.`,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido.";
