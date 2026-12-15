@@ -191,7 +191,7 @@ export function AddNovelForm() {
           rightsType,
           rightsDeclaration,
           sourceFormat: parsed.format,
-          chapters: chaptersToSend,
+          chapters: chaptersToSend.slice(0, 40),
           coverDataUrl:
             coverMode === "manual"
               ? manualCover
@@ -208,7 +208,25 @@ export function AddNovelForm() {
         return;
       }
       if (!res.ok) throw new Error(json.error ?? "Falha ao importar.");
-      toast(`Obra publicada com ${json.chapters} capítulo(s).`, "success");
+      // Restante dos capítulos em lotes (obra grande não cabe num envio só).
+      for (let i = 40; i < chaptersToSend.length; i += 40) {
+        toast(`Publicando capítulos ${i + 1}–${Math.min(i + 40, chaptersToSend.length)} de ${chaptersToSend.length}…`, "success");
+        const batchRes = await fetch("/api/import-chapters", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.session.access_token}`,
+          },
+          body: JSON.stringify({
+            novelId: json.novelId,
+            startNumber: i + 1,
+            chapters: chaptersToSend.slice(i, i + 40),
+          }),
+        });
+        const batchJson = await batchRes.json().catch(() => ({}));
+        if (!batchRes.ok) throw new Error(batchJson.error ?? "Falha ao publicar lote de capítulos.");
+      }
+      toast(`Obra publicada com ${chaptersToSend.length} capítulo(s).`, "success");
       window.location.href = `/obra/${json.novelId}`;
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erro ao importar.", "error");
