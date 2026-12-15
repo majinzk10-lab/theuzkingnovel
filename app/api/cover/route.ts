@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
 import { decryptSecret } from "@/lib/server/crypto";
 import * as nvidia from "@/lib/server/nvidia";
-import * as gemini from "@/lib/server/gemini";
 import { coverPrompt } from "@/lib/server/translation-core";
 
 /** Gera capa com IA (NVIDIA, chaves doadas) para a obra. */
@@ -26,7 +25,25 @@ export async function POST(req: Request) {
     ...(credentials ?? []).filter((c) => c.user_id !== user.id),
   ];
   if (candidates.length === 0) {
-    return NextResponse.json({ error: "Nenhuma chave NVIDIA disponível. Cadastre a sua em Imagens." }, { status: 400 });
+    return NextResponse.json({ error: "Nenhuma chave NVIDIA disponível. Cadastre a sua em Capa com IA." }, { status: 400 });
+  }
+  let lastError = "";
+  for (const credential of candidates) {
+    try {
+      const apiKey = decryptSecret(credential.encrypted_key as string);
+      const image = await nvidia.generateImage(apiKey, coverPrompt(novel.title, novel.synopsis));
+      const path = `${novel.owner_id}/${novel.id}.jpg`;
+      const { error } = await supabase.storage.from("covers").upload(path, Buffer.from(image.base64, "base64"), { contentType: "image/jpeg", upsert: true });
+      if (error) throw new Error(error.message);
+      const { data: pub } = supabase.storage.from("covers").getPublicUrl(path);
+      const url = `${pub.publicUrl}?v=${Date.now()}`;
+      await supabase.from("novels").update({ cover_url: url }).eq("id", novel.id);
+      return NextResponse.json({ coverUrl: url });
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "falhou";
+    }
+  }
+  return NextResponse.json({ error: "Nenhuma chave NVIDIA disponível. Cadastre a sua em Capa com IA." }, { status: 400 });
   }
   let lastError = "";
   for (const credential of candidates) {

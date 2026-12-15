@@ -39,6 +39,7 @@ export const TRANSLATION_MODEL =
 export const IMAGE_MODELS: string[] = [
   "black-forest-labs/flux.1-schnell",
   process.env.NVIDIA_IMAGE_MODEL ?? "black-forest-labs/flux.1-schnell",
+  "black-forest-labs/flux.1-dev",
   "black-forest-labs/flux.2-klein-4b",
   "black-forest-labs/flux-3-image-klein",
   "stabilityai/stable-diffusion-3.5-large",
