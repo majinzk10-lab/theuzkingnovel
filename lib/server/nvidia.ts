@@ -152,6 +152,40 @@ export async function generateImage(
           },
           body: JSON.stringify(body),
         });
+        if (res.status === 202) {
+          const reqId = res.headers.get("nvcf-reqid");
+          if (reqId) {
+            for (let i = 0; i < 40; i++) {
+              await new Promise((r) => setTimeout(r, 3000));
+              const poll = await fetch(
+                `https://api.nvcf.nvidia.com/v2/nvcf/pexec/status/${reqId}`,
+                { headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" } },
+              );
+              if (poll.status === 200) {
+                const json = (await poll.json()) as {
+                  artifacts?: { base64?: string }[];
+                  data?: { b64_json?: string; base64?: string }[];
+                  image?: string;
+                };
+                const base64 =
+                  json.artifacts?.[0]?.base64 ??
+                  json.data?.[0]?.b64_json ??
+                  json.data?.[0]?.base64 ??
+                  json.image;
+                if (base64) return { base64, model };
+                errors.push(`${model}: fila terminou sem imagem`);
+                break;
+              }
+              if (poll.status !== 202) {
+                errors.push(`${model}: fila HTTP ${poll.status}`);
+                break;
+              }
+            }
+          } else {
+            errors.push(`${model}: 202 sem id de fila`);
+          }
+          break;
+        }
         if (res.ok) {
           const json = (await res.json()) as {
             artifacts?: { base64?: string }[];
