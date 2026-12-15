@@ -1,4 +1,4 @@
-import { getServerSupabase } from "./supabase/server";
+import { getReadSupabase as getServerSupabase } from "./supabase/server";
 import type { Chapter, ChapterImage, Novel, RankingRow, TranslationCredit } from "./types";
 
 /**

@@ -40,3 +40,13 @@ export async function getUserFromRequest(req: Request) {
   if (error || !data.user) return null;
   return data.user;
 }
+
+/**
+ * Leitura no servidor para catálogo/leitor: usa service role quando
+ * configurada para obras +18 publicadas não darem 404 (a proteção +18
+ * é o AgeGate na página). Sem service role, cai para anon + RLS.
+ */
+export function getReadSupabase(): SupabaseClient | null {
+  if (isServiceRoleConfigured()) return getServiceSupabase();
+  return getServerSupabase();
+}
