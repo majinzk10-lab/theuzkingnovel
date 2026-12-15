@@ -72,16 +72,19 @@ export async function POST(req: Request) {
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
   const { data: existing } = await supabase
     .from("novels")
     .select("id, title, published, owner_id");
-  const duplicate = (existing ?? []).find(
-    (n) =>
-      normalize(n.title as string) === normalize(body.title!.trim()) &&
-      (n.published || n.owner_id === user.id),
-  );
+  const normalizedTitle = normalize(body.title!.trim());
+  const duplicate = normalizedTitle
+    ? (existing ?? []).find(
+        (n) =>
+          normalize(n.title as string) === normalizedTitle &&
+          (n.published || n.owner_id === user.id),
+      )
+    : undefined;
   if (duplicate && !duplicate.published) {
     // Obra sua que ficou invisível: publica e devolve ela, sem duplicar.
     await supabase.from("novels").update({ published: true }).eq("id", duplicate.id);
