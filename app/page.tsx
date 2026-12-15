@@ -254,6 +254,22 @@ export default async function HomePage() {
           </EmptyState>
         ) : (
           <>
+            {(
+              [
+                ["Novels", (n: Novel) =>
+                  !["Mangá", "Manhwa", "Manhua"].some((t) =>
+                    n.genres?.includes(t),
+                  )],
+                ["Mangás", (n: Novel) => n.genres?.includes("Mangá")],
+                ["Manhwas", (n: Novel) => n.genres?.includes("Manhwa")],
+                ["Manhuas", (n: Novel) => n.genres?.includes("Manhua")],
+              ] as [string, (n: Novel) => boolean][]
+            ).map(([title, filter]) => {
+              const list = byUpdated.filter(filter).slice(0, 12);
+              return list.length > 0 ? (
+                <NovelRail key={title} title={title} novels={list} stats={stats} />
+              ) : null;
+            })}
             <NovelRail title="Populares" novels={popular.slice(0, 12)} stats={stats} />
             <NovelRail
               title="Atualizadas recentemente"

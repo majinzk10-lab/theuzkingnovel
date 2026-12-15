@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen, Globe, Star } from "lucide-react";
 import { AgeGate } from "@/components/AgeGate";
+import { DownloadOffline } from "@/components/Offline";
 import { ChapterList } from "@/components/ChapterList";
 import { Comments } from "@/components/Comments";
 import { EmptyState } from "@/components/EmptyState";
@@ -119,7 +120,13 @@ export default async function ObraPage({
         </div>
       </section>
 
-      <NovelActions novelId={novel.id} firstChapter={chapters[0]?.number ?? null} />
+      <div className="flex flex-wrap items-center gap-2">
+        <NovelActions novelId={novel.id} firstChapter={chapters[0]?.number ?? null} />
+        <DownloadOffline
+          novelId={novel.id}
+          chapterNumbers={chapters.map((c) => c.number)}
+        />
+      </div>
 
       <section aria-label="Sinopse" className="panel p-4 sm:p-5">
         <h2 className="section-title">Sinopse</h2>
