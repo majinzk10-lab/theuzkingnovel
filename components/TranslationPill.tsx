@@ -70,7 +70,7 @@ export function TranslationPill() {
       <div className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-line bg-surface2/95 py-2 pl-4 pr-2 text-[13px] font-medium text-ink shadow-2xl backdrop-blur">
         <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" aria-hidden />
         <Link href="/traducao" className="truncate">
-          Gerando capa em segundo plano · {counts.done} prontos ·{" "}
+          Traduzindo em segundo plano · {counts.done} prontos ·{" "}
           {counts.queued + counts.processing} na fila
         </Link>
         <button

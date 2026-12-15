@@ -38,12 +38,12 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
   nvidia: {
     placeholder: "Cole sua chave da NVIDIA API (nvapi-…)",
     detail:
-      "A chave NVIDIA gera só a capa da obra (FLUX).",
+      "A chave NVIDIA traduz os capítulos (Nemotron) e gera a capa (FLUX).",
   },
   gemini: {
     placeholder: "Cole sua chave da API do Gemini (AIza…)",
     detail:
-      "O Gemini é reserva para a capa e ajuda na sinopse, se precisar. Capítulos não são traduzidos pela IA.",
+      "O Gemini é reserva para a capa. Capítulos são traduzidos com a NVIDIA.",
   },
 };
 
@@ -315,9 +315,8 @@ export function TranslationPanel() {
   const configuredProviders = (Object.keys(statuses) as Provider[]).filter(
     (p) => statuses[p]?.configured,
   );
-  const effectiveProvider: Provider = configuredProviders.includes(provider)
-    ? provider
-    : (configuredProviders[0] ?? "nvidia");
+  // Capítulos: sempre NVIDIA (Nemotron).
+  const effectiveProvider: Provider = "nvidia";
   // Imagens: padrão FLUX (NVIDIA) quando há chave NVIDIA — inclusive +18.
   const effectiveImageProvider: Provider = configuredProviders.includes(imageProvider)
     ? imageProvider
@@ -423,10 +422,10 @@ export function TranslationPanel() {
   if (loggedIn === false) {
     return (
       <div className="panel p-6 text-center">
-        <p className="section-title">Entre para gerar capa com sua chave</p>
+        <p className="section-title">Entre para traduzir com sua chave</p>
         <p className="mt-2 text-sm leading-relaxed text-dim">
-          Cada usuário cadastra só a própria chave — NVIDIA ou Gemini,
-          só para gerar a capa das obras. O modelo é automático.
+          Cada usuário cadastra só a própria chave NVIDIA: ela traduz os
+          capítulos e gera a capa das obras. O modelo é automático.
         </p>
         <Link href="/entrar" className="btn-primary mt-4">
           Entrar
@@ -443,9 +442,10 @@ export function TranslationPanel() {
           Passo 1 · Suas chaves
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          A leitura é traduzida pelo navegador. As chaves NVIDIA e Gemini
-          geram só a capa da obra (e a sinopse, se precisar), com as chaves
-          doadas revezando. As chaves ficam
+          As máquinas traduzem os capítulos para português em segundo
+          plano com as chaves NVIDIA — as suas primeiro, depois as doadas,
+          revezando quando a NVIDIA limita. A chave também gera a capa da
+          obra. As chaves ficam
           criptografadas, aparecem só mascaradas e nunca são usadas sem seu
           consentimento. Não compartilhe suas chaves em chats.
         </p>
@@ -455,7 +455,7 @@ export function TranslationPanel() {
           </summary>
           <div className="mt-3 grid gap-4 text-sm leading-relaxed text-dim lg:grid-cols-2">
             <div>
-              <p className="font-bold text-ink">Chave NVIDIA (gera a capa)</p>
+              <p className="font-bold text-ink">Chave NVIDIA (traduz e gera a capa)</p>
               <ol className="mt-2 list-decimal space-y-1.5 pl-5">
                 <li>
                   Abra{" "}
@@ -476,7 +476,7 @@ export function TranslationPanel() {
               </ol>
             </div>
             <div>
-              <p className="font-bold text-ink">Chave Gemini (capa e sinopse, opcional)</p>
+              <p className="font-bold text-ink">Chave Gemini (reserva de capa, opcional)</p>
               <ol className="mt-2 list-decimal space-y-1.5 pl-5">
                 <li>
                   Abra{" "}
@@ -510,22 +510,24 @@ export function TranslationPanel() {
       <section className="panel p-4 sm:p-5">
         <h2 className="section-title flex items-center gap-2">
           <Languages className="h-5 w-5 text-accent" aria-hidden />
-          Passo 2 · Escolher a obra e gerar a capa
+          Passo 2 · Escolher a obra e traduzir
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Escolha a obra: a IA gera só a capa dela, nada de capítulos:
+          Escolha a obra: os capítulos de texto pendentes entram na fila e
+          são traduzidos em segundo plano. A tradução fica salva e aparece
+          para todo mundo:
         </p>
         <ProviderSelector
-          label="Gerar capa com:"
+          label="Traduzir com:"
           icon={<Languages className="h-4 w-4 text-accent" aria-hidden />}
-          options={configuredProviders}
+          options={configuredProviders.filter((p) => p === "nvidia")}
           value={effectiveProvider}
           onChange={setProvider}
           labels={PROVIDER_LABEL}
         />
-        {configuredProviders.length === 0 && (
+        {!configuredProviders.includes("nvidia") && (
           <p className="mt-3 text-sm text-amber-300">
-            Cadastre uma chave NVIDIA ou Gemini no Passo 1 para gerar a capa.
+            Cadastre uma chave NVIDIA no Passo 1 para traduzir.
           </p>
         )}
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
@@ -544,7 +546,7 @@ export function TranslationPanel() {
           </select>
           <button
             onClick={enqueueSelected}
-            disabled={enqueueing || !selectedNovel || configuredProviders.length === 0}
+            disabled={enqueueing || !selectedNovel || !configuredProviders.includes("nvidia")}
             className="btn-primary shrink-0"
           >
             {enqueueing ? (
@@ -552,7 +554,7 @@ export function TranslationPanel() {
             ) : (
               <Languages className="h-4 w-4" aria-hidden />
             )}
-            {enqueueing ? "Enfileirando…" : "Gerar capa em segundo plano"}
+            {enqueueing ? "Enfileirando…" : "Traduzir capítulos pendentes"}
           </button>
         </div>
         {novels.length === 0 && (
@@ -569,7 +571,9 @@ export function TranslationPanel() {
       <section className="panel p-4 sm:p-5">
         <h2 className="section-title">Sua fila</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          A leitura é pelo tradutor do navegador. As máquinas só geram a capa da obra.
+          As máquinas traduzem os capítulos da fila em segundo plano.
+          Aperte uma vez e pode fechar a página: a tradução continua e
+          fica salva na obra.
         </p>
         {jobs.length > 0 && (
           <div className="mt-4 grid grid-cols-4 gap-2 text-center">
@@ -578,7 +582,7 @@ export function TranslationPanel() {
                 label: "Prontos",
                 value: jobs.filter((j) => ["completed", "published"].includes(j.status)).length,
               },
-              { label: "Gerando", value: jobs.filter((j) => j.status === "processing").length },
+              { label: "Traduzindo", value: jobs.filter((j) => j.status === "processing").length },
               { label: "Na fila", value: jobs.filter((j) => j.status === "queued").length },
               { label: "Com erro", value: jobs.filter((j) => j.status === "failed").length },
             ].map((counter) => (
@@ -610,7 +614,7 @@ export function TranslationPanel() {
                           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
                         </span>
-                        Gerando capa agora: {processing[0].novels?.title ?? "Obra"} ·
+                        Traduzindo agora: {processing[0].novels?.title ?? "Obra"} ·
                         capítulo {processing[0].chapters?.number ?? "?"}
                       </>
                     ) : queued > 0 ? (
@@ -652,7 +656,7 @@ export function TranslationPanel() {
                       )}
                       {configuredProviders.length > 0 && (
                         <button onClick={() => retryFailed(true)} className="btn-primary text-sm">
-                          Gerar capa e acordar as máquinas
+                          Recolocar e acordar as máquinas
                         </button>
                       )}
                       <button onClick={clearQueue} className="btn-ghost text-sm text-red-300">
@@ -701,7 +705,7 @@ export function TranslationPanel() {
                       }`}
                     >
                       {job.status === "processing"
-                        ? "Gerando…"
+                        ? "Traduzindo…"
                         : job.status === "queued"
                           ? "Na fila"
                           : job.status === "failed"

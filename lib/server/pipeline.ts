@@ -11,13 +11,13 @@ import { RateLimitError } from "./translation-core";
 import { isPortugueseParagraph } from "../language";
 
 /**
- * Pipeline único tradução + imagens (mesmo trabalho, mesma chave do
- * provedor escolhido no job: NVIDIA).
+ * Pipeline de tradução de capítulos (NVIDIA/Nemotron).
  * Regras invioláveis:
- * - a etapa de imagem NUNCA altera o texto;
  * - capítulo só é publicado com texto validado em pt-BR;
- * - imagens são salvas no capítulo e servem para todo mundo;
- * - falha de imagem não derruba a tradução, mas fica registrada.
+ * - recusa/resumo do modelo nunca é publicado (translation-core);
+ * - o texto original fica guardado; a tradução salva serve para todo mundo;
+ * - limite da NVIDIA (429/502) volta o capítulo para a fila e reveza a chave;
+ * - imagens dentro dos capítulos NÃO são geradas (decisão do dono).
  */
 
 interface JobRow {
@@ -94,10 +94,10 @@ export async function processTranslationJob(jobId: string): Promise<void> {
           .order("last_used_at", { ascending: true, nullsFirst: true }),
       ]);
     const pool = credentialRows ?? [];
-    // Ordem: chaves de quem pediu primeiro, depois as doadas.
+    // Ordem: chaves de quem pediu primeiro, depois as doadas (donate).
     const candidates = [
       ...pool.filter((c) => c.user_id === j.user_id),
-      ...pool.filter((c) => c.user_id !== j.user_id),
+      ...pool.filter((c) => c.user_id !== j.user_id && c.donate !== false),
     ];
     let credential = candidates[0];
     const imageCredential = (credentialRows ?? []).find(
@@ -117,44 +117,87 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     if (credential.revoked_at) {
       throw new Error(`Sua chave ${label} foi revogada. Cadastre uma nova.`);
     }
-    // Limite diário definido pelo próprio usuário (0/null = sem limite definido).
-    if (credential.daily_limit && credential.daily_limit > 0) {
-      const since = new Date();
-      since.setHours(0, 0, 0, 0);
-      const { count } = await supabase
-        .from("contributions")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", credential.user_id)
-        .eq("provider", provider)
-        .gte("created_at", since.toISOString());
-      if ((count ?? 0) >= credential.daily_limit) {
-        await supabase
-          .from("translation_jobs")
-          .update({ status: "paused", error: "Limite diário da sua API atingido." })
-          .eq("id", jobId);
-        return;
-      }
-    }
-
     const { data: glossaryRows } = await supabase
       .from("glossaries")
       .select("term, translation")
       .eq("novel_id", j.novel_id);
     const glossary = glossaryRows ?? [];
 
-    // Sem tradução de capítulos: leitura pelo navegador.
-    // O trabalho só gera a capa da obra (e sinopse se precisar).
-    const warnings: string[] = [];
-    const translatedText = (chapter.original_text as string | null) ?? "";
-    try {
-      await generateCoverIfMissing(j.user_id, j.novel_id, "nvidia");
-      await generateSynopsisIfNeeded(j.user_id, j.novel_id);
-    } catch (err) {
-      warnings.push(`Capa/sinopse: ${err instanceof Error ? err.message : "falhou"}`);
+    // Capítulo já traduzido: nada a fazer (repetir o job não duplica nada).
+    if (chapter.is_translated && chapter.translated_text) {
+      await supabase
+        .from("translation_jobs")
+        .update({ status: "published", error: null })
+        .eq("id", jobId);
+      return;
     }
 
+    const originalText = ((chapter.original_text as string | null) ?? "").trim();
+    if (!originalText) {
+      throw new Error(
+        "Capítulo sem texto para traduzir (capítulos de páginas em imagem não são traduzidos).",
+      );
+    }
+
+    // Traduz com a chave de quem pediu; se a NVIDIA limitar (429/502),
+    // reveza para a próxima chave do pool em vez de falhar o capítulo.
+    let translatedText = "";
+    let usedCredential: (typeof candidates)[number] | null = null;
+    let lastError: unknown = null;
+    for (const candidate of candidates) {
+      if (candidate.daily_limit && candidate.daily_limit > 0) {
+        const since = new Date();
+        since.setHours(0, 0, 0, 0);
+        const { count } = await supabase
+          .from("contributions")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", candidate.user_id)
+          .eq("provider", provider)
+          .gte("created_at", since.toISOString());
+        if ((count ?? 0) >= candidate.daily_limit) continue;
+      }
+      try {
+        const apiKey = decryptSecret(candidate.encrypted_key as string);
+        translatedText = await client.translateChapter(apiKey, originalText, glossary);
+        usedCredential = candidate;
+        break;
+      } catch (err) {
+        lastError = err;
+        if (err instanceof RateLimitError) continue;
+        throw err;
+      }
+    }
+    if (!usedCredential) {
+      throw (
+        lastError ??
+        new RateLimitError(
+          "Nenhuma chave NVIDIA disponível agora (limite diário ou limite da NVIDIA). O capítulo volta para a fila.",
+        )
+      );
+    }
+
+    // Publica a tradução salva: o leitor passa a servir o texto em pt-BR.
+    const { error: chapterError } = await supabase
+      .from("chapters")
+      .update({
+        translated_text: translatedText,
+        is_translated: true,
+        language_status: "published",
+        translated_by: usedCredential.user_id,
+        translated_with: `NVIDIA ${nvidia.TRANSLATION_MODEL}`,
+        published_at: chapter.published_at ?? new Date().toISOString(),
+      })
+      .eq("id", j.chapter_id);
+    if (chapterError) {
+      throw new Error(`Falha ao publicar a tradução: ${chapterError.message}`);
+    }
+    await supabase
+      .from("api_credentials")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("id", usedCredential.id);
+
     await supabase.from("contributions").insert({
-      user_id: credential.user_id,
+      user_id: usedCredential.user_id,
       kind: "translation",
       chapters_count: 1,
       chars_count: translatedText.length,
@@ -166,17 +209,14 @@ export async function processTranslationJob(jobId: string): Promise<void> {
 
     await supabase
       .from("translation_jobs")
-      .update({
-        status: "published",
-        error: warnings.length ? warnings.join(" | ") : null,
-      })
+      .update({ status: "published", error: null })
       .eq("id", jobId);
 
     await supabase.from("notifications").insert({
       user_id: j.user_id,
       type: "translation_completed",
-      title: "Capa gerada",
-      body: `"${novel.title}": capa gerada com IA.`,
+      title: "Capítulo traduzido",
+      body: `"${novel.title}" — capítulo ${chapter.number} traduzido para português.`,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido.";

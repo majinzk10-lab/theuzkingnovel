@@ -127,7 +127,12 @@ export default async function ObraPage({
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
-        <NovelActions novelId={novel.id} firstChapter={chapters[0]?.number ?? null} />
+        <NovelActions
+          novelId={novel.id}
+          firstChapter={chapters[0]?.number ?? null}
+          totalChapters={chapters.length}
+          translatedCount={translatedCount}
+        />
         <DownloadOffline
           novelId={novel.id}
           chapterNumbers={chapters.map((c) => c.number)}

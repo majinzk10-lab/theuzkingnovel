@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Header } from "./Header";
 import { BottomNav } from "./BottomNav";
+import { TranslationPill } from "./TranslationPill";
 
 /**
  * Invólucro do site. O leitor (/ler/...) é tela cheia, sem header nem
@@ -23,6 +24,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </footer>
       </main>
       <BottomNav />
+      <TranslationPill />
     </>
   );
 }

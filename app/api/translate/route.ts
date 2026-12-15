@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { enqueueTranslation, isQueueConfigured } from "@/lib/server/queue";
+import { enqueueTranslation } from "@/lib/server/queue";
 import { wakeTranslatorDetailed } from "@/lib/server/dispatch";
 import { isProvider, PROVIDER_LABEL, type Provider } from "@/lib/providers";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
@@ -26,8 +26,8 @@ export async function POST(req: Request) {
 
   const supabase = getServiceSupabase();
 
-  // Provedor: o pedido no corpo; se omitido, o único configurado —
-  // ou NVIDIA quando os dois estão configurados.
+  // Capítulos são traduzidos com NVIDIA (Nemotron). O Gemini é só
+  // reserva de capa e não traduz capítulos.
   const { data: credentials } = await supabase
     .from("api_credentials")
     .select("provider, consent, revoked_at")
@@ -37,19 +37,17 @@ export async function POST(req: Request) {
       .filter((c) => c.consent && !c.revoked_at && isProvider(c.provider))
       .map((c) => c.provider as Provider),
   );
-  let provider: Provider;
-  if (isProvider(body.provider)) {
-    provider = body.provider;
-  } else if (body.provider) {
+  if (body.provider && body.provider !== "nvidia") {
     return NextResponse.json(
-      { error: "Provedor inválido: use nvidia ou gemini." },
+      {
+        error:
+          "Capítulos são traduzidos com a NVIDIA (Nemotron). " +
+          "Cadastre sua chave NVIDIA na aba Tradução (menu ⋮).",
+      },
       { status: 400 },
     );
-  } else if (usable.size === 1) {
-    provider = [...usable][0];
-  } else {
-    provider = "nvidia";
   }
+  const provider: Provider = "nvidia";
   if (!usable.has(provider)) {
     return NextResponse.json(
       {
@@ -61,52 +59,26 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-
-  // Imagens são escolha separada: FLUX via NVIDIA (padrão quando há
-  // chave NVIDIA, inclusive +18) ou imagem do Gemini. Sem a chave do
-  // provedor de imagem escolhido, erro claro — sem trocar em silêncio.
-  let imageProvider: Provider;
-  if (isProvider(body.imageProvider)) {
-    imageProvider = body.imageProvider;
-  } else if (body.imageProvider) {
-    return NextResponse.json(
-      { error: "Provedor de imagens inválido: use nvidia (FLUX) ou gemini." },
-      { status: 400 },
-    );
-  } else if (usable.has("nvidia")) {
-    imageProvider = "nvidia";
-  } else {
-    imageProvider = provider;
-  }
-  if (!usable.has(imageProvider)) {
-    return NextResponse.json(
-      {
-        error:
-          imageProvider === "nvidia"
-            ? "Para ilustrar com o FLUX, cadastre sua chave NVIDIA na aba " +
-              "Tradução (menu ⋮) e consinta com o uso."
-            : "Para ilustrar com o Gemini, cadastre sua chave Gemini na aba " +
-              "Tradução (menu ⋮) e consinta com o uso.",
-        provider,
-        imageProvider,
-      },
-      { status: 400 },
-    );
-  }
+  // Sem imagens dentro dos capítulos: image_provider fica só por
+  // compatibilidade com trabalhos antigos.
+  const imageProvider: Provider = "nvidia";
 
   let query = supabase
     .from("chapters")
-    .select("id, number, is_translated")
+    .select("id, number, is_translated, char_count")
     .eq("novel_id", body.novelId)
     .order("number", { ascending: true });
   if (body.chapterIds?.length) query = query.in("id", body.chapterIds);
   const { data: chapters, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  // Pendentes: não traduzidos. Capítulos traduzidos sem imagem também
-  // entram (o pipeline completa imagens/repara idioma sem regenerar).
-  const pending = (chapters ?? []).filter((c) => !c.is_translated);
-  const wanted = body.chapterIds?.length ? (chapters ?? []) : pending;
+  // Pendentes: capítulos de texto ainda não traduzidos. Capítulos de
+  // páginas em imagem (mangá/manhwa) não têm texto e ficam fora.
+  const withText = (chapters ?? []).filter((c) => (c.char_count ?? 0) > 0);
+  const pending = withText.filter((c) => !c.is_translated);
+  const wanted = body.chapterIds?.length
+    ? withText.filter((c) => !c.is_translated)
+    : pending;
   if (wanted.length === 0) {
     return NextResponse.json({ queued: 0, alreadyQueued: 0 });
   }
@@ -165,8 +137,5 @@ export async function POST(req: Request) {
     translatorWoken: wake.woken,
     translatorWakeReason: wake.reason,
     enqueued,
-    warning: isQueueConfigured()
-      ? undefined
-      : "Fila registrada, mas o worker/Redis ainda não está configurado no servidor — a tradução começa quando ele estiver no ar.",
   });
 }

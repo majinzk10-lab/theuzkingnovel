@@ -338,8 +338,9 @@ export function Reader({
               className="mt-4 rounded-xl border px-4 py-3 text-sm"
               style={{ borderColor: "rgba(245,158,11,0.5)", background: "rgba(245,158,11,0.1)" }}
             >
-              Este capítulo ainda está no idioma original. Use “Traduzir tudo em
-              segundo plano” na página da obra, com sua chave NVIDIA.
+              Este capítulo ainda está no idioma original. Use “Traduzir
+              capítulos pendentes” na página da obra, com sua chave NVIDIA —
+              ou o tradutor do navegador no menu ⋮ do Chrome.
             </p>
           )}
 

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, Heart, ImageIcon, Languages, Star } from "lucide-react";
+import { BookOpen, Heart, Languages, Star } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
-import { PROVIDER_LABEL, type Provider } from "@/lib/providers";
+import { type Provider } from "@/lib/providers";
 
 /**
  * Ações da obra no visual aprovado: Começar/Continuar lendo (primário),
@@ -15,9 +15,13 @@ import { PROVIDER_LABEL, type Provider } from "@/lib/providers";
 export function NovelActions({
   novelId,
   firstChapter,
+  totalChapters = 0,
+  translatedCount = 0,
 }: {
   novelId: string;
   firstChapter: number | null;
+  totalChapters?: number;
+  translatedCount?: number;
 }) {
   const toast = useToast();
   const [userId, setUserId] = useState<string | null>(null);
@@ -26,8 +30,6 @@ export function NovelActions({
   const [translating, setTranslating] = useState(false);
   const [continueChapter, setContinueChapter] = useState<number | null>(null);
   const [configuredProviders, setConfiguredProviders] = useState<Provider[]>([]);
-  const [provider, setProvider] = useState<Provider>("nvidia");
-  const [imageProvider, setImageProvider] = useState<Provider>("nvidia");
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
@@ -67,7 +69,6 @@ export function NovelActions({
             (p) => json.providers[p]?.configured,
           );
           setConfiguredProviders(configured);
-          if (configured.length === 1) setProvider(configured[0]);
         }
       }
       setFavorite(Boolean(fav));
@@ -124,7 +125,7 @@ export function NovelActions({
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.session.access_token}`,
         },
-        body: JSON.stringify({ novelId, provider: effectiveProvider, imageProvider: effectiveImageProvider }),
+        body: JSON.stringify({ novelId, provider: "nvidia", imageProvider: "nvidia" }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? "Falha ao enfileirar a tradução.");
@@ -152,17 +153,8 @@ export function NovelActions({
   }
 
   const readChapter = continueChapter ?? firstChapter;
-  const effectiveProvider: Provider = configuredProviders.includes(provider)
-    ? provider
-    : (configuredProviders[0] ?? "nvidia");
-  // Imagens: padrão FLUX (NVIDIA) quando há chave NVIDIA — inclusive +18.
-  const effectiveImageProvider: Provider = configuredProviders.includes(imageProvider)
-    ? imageProvider
-    : configuredProviders.includes("nvidia")
-      ? "nvidia"
-      : (configuredProviders[0] ?? "nvidia");
-  const imageLabel = (p: Provider) =>
-    p === "nvidia" ? "FLUX (NVIDIA)" : "Imagem do Gemini";
+  const hasNvidiaKey = configuredProviders.includes("nvidia");
+  const pendingCount = Math.max(0, totalChapters - translatedCount);
 
   return (
     <div className="space-y-4">
@@ -203,7 +195,46 @@ export function NovelActions({
         </div>
       </div>
 
-
+      <div className="rounded-2xl border border-violet-500/40 bg-violet-500/10 p-4">
+        <p className="flex items-center gap-2 text-sm font-bold">
+          <Languages className="h-4 w-4 text-accent" aria-hidden />
+          Tradução em segundo plano
+        </p>
+        <p className="mt-1.5 text-sm leading-relaxed text-dim">
+          {totalChapters > 0
+            ? `${translatedCount} de ${totalChapters} capítulo(s) traduzidos para português. `
+            : ""}
+          A tradução usa a sua chave NVIDIA, fica salva no site e aparece
+          para todo mundo. Aperte uma vez e pode navegar enquanto traduz.
+        </p>
+        {pendingCount > 0 ? (
+          <button
+            onClick={translateAll}
+            disabled={translating || !hasNvidiaKey}
+            className="btn-primary mt-3 px-5"
+          >
+            <Languages className="h-4 w-4" aria-hidden />
+            {translating
+              ? "Enfileirando…"
+              : `Traduzir capítulos pendentes (${pendingCount})`}
+          </button>
+        ) : (
+          totalChapters > 0 && (
+            <p className="mt-2 text-sm font-medium text-emerald-300">
+              Todos os capítulos de texto já estão traduzidos. 🎉
+            </p>
+          )
+        )}
+        {!hasNvidiaKey && pendingCount > 0 && (
+          <p className="mt-2 text-sm text-amber-300">
+            Cadastre sua chave NVIDIA em{" "}
+            <Link href="/traducao" className="font-semibold underline">
+              Tradução (menu ⋮)
+            </Link>{" "}
+            para traduzir.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

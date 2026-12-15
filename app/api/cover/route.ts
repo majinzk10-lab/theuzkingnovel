@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   ];
   if (candidates.length === 0) {
     return NextResponse.json(
-      { error: "Nenhuma chave NVIDIA disponível. Cadastre a sua em Capa com IA." },
+      { error: "Nenhuma chave NVIDIA disponível. Cadastre a sua em Tradução (menu ⋮)." },
       { status: 400 },
     );
   }
