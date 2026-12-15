@@ -8,6 +8,7 @@ import { isProvider, PROVIDER_LABEL, type Provider } from "../providers";
 const PROVIDER_CLIENTS = { nvidia, gemini } as const;
 import { getServiceSupabase } from "../supabase/server";
 import { RateLimitError } from "./translation-core";
+import { rotateLanes } from "./lanes";
 import { isPortugueseParagraph } from "../language";
 
 /**
@@ -119,14 +120,19 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       ...geminiPool.filter((c) => c.user_id === j.user_id),
       ...geminiPool.filter((c) => c.user_id !== j.user_id && c.donate !== false),
     ];
-    // Pistas intercaladas: NVIDIA, Gemma, NVIDIA, Gemma… Quando a NVIDIA
-    // limita, o Gemma assume o capítulo em vez de ele esperar o 429 passar.
+    // Pistas intercaladas: NVIDIA, Gemma, NVIDIA, Gemma… O ponto de
+    // partida gira por capítulo (rotateLanes): metade dos capítulos
+    // começa pela NVIDIA e metade pelo Gemma, para as duas cotas
+    // gratuitas trabalharem em paralelo em vez de o Gemma só entrar
+    // depois de a NVIDIA esgotar as esperas do 429. Se a primeira
+    // pista falhar, as demais seguem como reserva na ordem circular.
     type Lane = { kind: "nvidia" | "gemma"; cred: (typeof candidates)[number] };
-    const lanes: Lane[] = [];
+    const interleaved: Lane[] = [];
     for (let i = 0; i < Math.max(candidates.length, geminiCandidates.length); i++) {
-      if (candidates[i]) lanes.push({ kind: "nvidia", cred: candidates[i] });
-      if (geminiCandidates[i]) lanes.push({ kind: "gemma", cred: geminiCandidates[i] });
+      if (candidates[i]) interleaved.push({ kind: "nvidia", cred: candidates[i] });
+      if (geminiCandidates[i]) interleaved.push({ kind: "gemma", cred: geminiCandidates[i] });
     }
+    const lanes = rotateLanes(interleaved, j.chapter_id);
     let credential = lanes[0]?.cred;
     const imageCredential = (credentialRows ?? []).find(
       (c) => c.provider === imageProvider,

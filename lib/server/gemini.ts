@@ -124,12 +124,19 @@ function chatFn(apiKey: string, models: string[] = GEMINI_TRANSLATION_MODELS): C
       .filter((m) => m.role !== "system")
       .map((m) => m.content)
       .join("\n\n");
+    const generationConfig: Record<string, unknown> = {
+      temperature: opts.temperature ?? 0.3,
+      maxOutputTokens: opts.maxTokens ?? 8192,
+    };
+    // Gemma 4 pensa antes de responder por padrão; para traduzir,
+    // pensar só atrasa e consome o limite de saída. "minimal" desliga
+    // o pensamento (documentação da Gemini API para o Gemma 4).
+    if (models.includes(GEMMA_TRANSLATION_MODEL)) {
+      generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
+    }
     const body: Record<string, unknown> = {
       contents: [{ role: "user", parts: [{ text: userText }] }],
-      generationConfig: {
-        temperature: opts.temperature ?? 0.3,
-        maxOutputTokens: opts.maxTokens ?? 8192,
-      },
+      generationConfig,
     };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
 
