@@ -27,7 +27,7 @@ async function main() {
 
   // Jobs presos em "processing" há mais de 40 minutos provavelmente são de
   // uma execução interrompida: voltam para a fila.
-  const staleBefore = new Date(Date.now() - 40 * 60_000).toISOString();
+  const staleBefore = new Date(Date.now() - 75 * 60_000).toISOString();
   await supabase
     .from("translation_jobs")
     .update({ status: "queued" })

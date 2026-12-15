@@ -151,7 +151,7 @@ export async function translateChapterWith(
     : "";
 
   const chunks = chunkParagraphs(paragraphs);
-  const translatedChunks = await mapLimit(chunks, 1, async (chunk) => {
+  const translatedChunks = await mapLimit(chunks, 2, async (chunk) => {
     const out = await chat([
       { role: "system", content: TRANSLATE_SYSTEM + glossaryText },
       { role: "user", content: chunk.join("\n\n") },

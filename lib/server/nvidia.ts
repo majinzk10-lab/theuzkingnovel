@@ -96,16 +96,21 @@ function chatFn(apiKey: string, model: string = TRANSLATION_MODEL): ChatFn {
       }
       if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) {
         const detail = await res.text().catch(() => "");
-        if (attempt >= 4) {
+        // Poucas esperas curtas: com pistas intercaladas (NVIDIA/Gemma),
+        // vale mais girar para a próxima chave/pista do que dormir
+        // minutos no limite — era isso que travava os capítulos.
+        if (attempt >= 2) {
           throw new RateLimitError(
             `NVIDIA ocupada/limite (HTTP ${res.status}). ` +
-              `O capítulo volta para a fila e continua depois. ${detail.slice(0, 120)}`,
+              `A próxima pista assume o capítulo. ${detail.slice(0, 120)}`,
           );
         }
         const retryAfter = Number(res.headers.get("retry-after"));
         const waitMs =
-          retryAfter > 0 ? retryAfter * 1000 : [15_000, 30_000, 60_000, 90_000][attempt];
-        console.log(`[nvidia] 429, aguardando ${Math.round(waitMs / 1000)}s…`);
+          retryAfter > 0
+            ? Math.min(retryAfter * 1000, 45_000)
+            : [10_000, 25_000][attempt];
+        console.log(`[nvidia] ${res.status}, aguardando ${Math.round(waitMs / 1000)}s…`);
         await sleep(waitMs);
         continue;
       }

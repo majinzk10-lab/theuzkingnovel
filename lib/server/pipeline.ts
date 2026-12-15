@@ -81,6 +81,17 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     .update({ status: "processing", attempts: (j.attempts ?? 0) + 1 })
     .eq("id", jobId);
 
+  // Heartbeat: capítulo longo (limites de API) não pode parecer morto
+  // e ser reivindicado por outra máquina no meio — isso duplicava o
+  // trabalho e travava a fila. Atualiza updated_at a cada 4 minutos.
+  const heartbeat = setInterval(() => {
+    void supabase
+      .from("translation_jobs")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", jobId)
+      .eq("status", "processing");
+  }, 4 * 60_000);
+
   try {
     const [
       { data: chapter },
@@ -327,6 +338,8 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       .update({ status, error: message })
       .eq("id", jobId);
     throw err;
+  } finally {
+    clearInterval(heartbeat);
   }
 }
 
