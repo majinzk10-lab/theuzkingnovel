@@ -203,53 +203,7 @@ export function NovelActions({
         </div>
       </div>
 
-      <section
-        aria-label="Traduzir esta obra"
-        className="rounded-2xl border border-primary/60 bg-surface p-4"
-      >
-        <h2 className="section-title flex items-center gap-2">
-          <Languages className="h-5 w-5 text-accent" aria-hidden />
-          Tradução em segundo plano
-        </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Com a sua chave NVIDIA, todos os capítulos são
-          traduzidos completos em sequência pelas máquinas —
-          e você continua navegando e lendo enquanto isso.
-        </p>
-        {configuredProviders.length > 1 && (
-          <>
-            <div className="mt-3.5 flex flex-wrap items-center gap-2" role="group" aria-label="Provedor de tradução">
-              <span className="flex items-center gap-1.5 text-sm font-medium">
-                <Languages className="h-4 w-4 text-accent" aria-hidden />
-                Traduzir com:
-              </span>
-              {configuredProviders.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setProvider(p)}
-                  aria-pressed={effectiveProvider === p}
-                  className={
-                    effectiveProvider === p
-                      ? "rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-white"
-                      : "rounded-full border border-line px-4 py-1.5 text-sm font-medium text-dim hover:text-ink"
-                  }
-                >
-                  {PROVIDER_LABEL[p]}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        <button
-          onClick={translateAll}
-          disabled={translating}
-          className="btn-primary mt-3.5 w-full sm:w-auto"
-        >
-          <Languages className="h-4 w-4" aria-hidden />
-          {translating ? "Enfileirando…" : "Gerar capa em segundo plano"}
-        </button>
-      </section>
+
     </div>
   );
 }
