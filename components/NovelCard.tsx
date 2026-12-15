@@ -26,7 +26,7 @@ export function NovelCover({
     window.addEventListener("tkn-age-confirmed", check);
     return () => window.removeEventListener("tkn-age-confirmed", check);
   }, []);
-  const veiled = novel.is_adult && !ageConfirmed;
+  const veiled = false;
   return (
     <div
       className={`relative aspect-[2/3] overflow-hidden rounded-xl bg-surface2 ${className}`}
