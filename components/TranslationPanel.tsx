@@ -43,7 +43,7 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
   gemini: {
     placeholder: "Cole sua chave da API do Gemini (AIza…)",
     detail:
-      "O Gemini é reserva para a capa. Capítulos são traduzidos com a NVIDIA.",
+      "Opcional: hoje capítulos e capas usam a NVIDIA. A chave Gemini fica guardada como reserva.",
   },
 };
 
@@ -364,6 +364,7 @@ export function TranslationPanel() {
       load();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erro ao traduzir.", "error");
+      load();
     } finally {
       setEnqueueing(false);
     }
@@ -476,7 +477,7 @@ export function TranslationPanel() {
               </ol>
             </div>
             <div>
-              <p className="font-bold text-ink">Chave Gemini (reserva de capa, opcional)</p>
+              <p className="font-bold text-ink">Chave Gemini (opcional, reserva)</p>
               <ol className="mt-2 list-decimal space-y-1.5 pl-5">
                 <li>
                   Abra{" "}

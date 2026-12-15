@@ -37,6 +37,7 @@ export async function wakeTranslatorDetailed(): Promise<WakeResult> {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ ref: "main" }),
+        signal: AbortSignal.timeout(8000),
       },
     );
     if (res.status === 204) return { woken: true };

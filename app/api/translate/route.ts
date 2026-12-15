@@ -122,10 +122,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 
-  let enqueued = 0;
-  for (const job of jobs ?? []) {
-    if (await enqueueTranslation(job.id as string)) enqueued++;
-  }
+  // Redis é só um empurrão opcional: enfileira em paralelo e com teto
+  // de tempo. Quem garante a tradução é o banco + GitHub Actions.
+  const enqueueResults = await Promise.allSettled(
+    (jobs ?? []).map((job) => enqueueTranslation(job.id as string)),
+  );
+  const enqueued = enqueueResults.filter(
+    (r) => r.status === "fulfilled" && r.value,
+  ).length;
   // Acorda o tradutor gratuito na hora (segundos), sem esperar o horário.
   const wake = await wakeTranslatorDetailed();
 
