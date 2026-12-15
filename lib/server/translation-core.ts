@@ -250,5 +250,5 @@ export function coverPrompt(title: string, synopsis?: string | null): string {
 }
 
 export function scenePrompt(prompt: string): string {
-  return `${prompt}. Semi-Realistic Digital Anime Art, detailed clothing and hair, cinematic lighting, no text, no speech bubbles, no watermark.`;
+  return `${prompt}. High-quality semi-realistic anime illustration like a light novel art insert, detailed hair, eyes, clothing and body proportions, clean line art, soft shading, vivid colors, cinematic lighting, full scene composition, no text, no speech bubbles, no watermark.`;
 }

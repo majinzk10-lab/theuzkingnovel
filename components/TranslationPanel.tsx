@@ -425,8 +425,9 @@ export function TranslationPanel() {
           Passo 1 · Suas chaves
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          A chave NVIDIA traduz os capítulos. A chave Gemini é opcional e
-          serve só para a capa automática e a sinopse, se precisar. As chaves ficam
+          A leitura é traduzida pelo navegador. A chave NVIDIA gera as
+          imagens dos capítulos, a capa e a sinopse, com as chaves doadas
+          revezando. As chaves ficam
           criptografadas, aparecem só mascaradas e nunca são usadas sem seu
           consentimento. Não compartilhe suas chaves em chats.
         </p>
@@ -491,11 +492,11 @@ export function TranslationPanel() {
       <section className="panel p-4 sm:p-5">
         <h2 className="section-title flex items-center gap-2">
           <Languages className="h-5 w-5 text-accent" aria-hidden />
-          Passo 2 · Escolher a obra e traduzir tudo
+          Passo 2 · Escolher a obra e gerar imagens
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Todos os capítulos pendentes entram na fila e as máquinas
-          traduzem vários ao mesmo tempo, capítulo completo:
+          Todos os capítulos entram na fila e as máquinas geram as
+          imagens das cenas vários ao mesmo tempo:
         </p>
         <ProviderSelector
           label="Traduzir com:"

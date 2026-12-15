@@ -37,7 +37,8 @@ export const TRANSLATION_MODEL =
   process.env.NVIDIA_TRANSLATION_MODEL ?? "nvidia/nemotron-3-ultra-550b-a55b";
 
 export const IMAGE_MODELS: string[] = [
-  process.env.NVIDIA_IMAGE_MODEL ?? "black-forest-labs/flux.2-klein-4b",
+  process.env.NVIDIA_IMAGE_MODEL ?? "black-forest-labs/flux.1-schnell",
+  "black-forest-labs/flux.2-klein-4b",
   "black-forest-labs/flux-3-image-klein",
   "stabilityai/stable-diffusion-3.5-large",
   "stabilityai/stable-diffusion-xl",
