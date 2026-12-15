@@ -401,6 +401,25 @@ export function TranslationPanel() {
     load();
   }
 
+  async function clearQueue() {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) return;
+    const res = await fetch("/api/translate/clear", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.session.access_token}` },
+    });
+    const json = await res.json().catch(() => ({}));
+    toast(
+      res.ok
+        ? `Fila limpa: ${json.cleared ?? 0} trabalho(s) removidos. Pode começar de novo.`
+        : (json.error ?? "Falha ao limpar a fila."),
+      res.ok ? "success" : "error",
+    );
+    load();
+  }
+
   if (loggedIn === false) {
     return (
       <div className="panel p-6 text-center">
@@ -635,9 +654,12 @@ export function TranslationPanel() {
                       )}
                       {configuredProviders.length > 0 && (
                         <button onClick={() => retryFailed(true)} className="btn-primary text-sm">
-                          Trocar a fila para {PROVIDER_LABEL[effectiveProvider]} e acordar
+                          Gerar imagens e acordar as máquinas
                         </button>
                       )}
+                      <button onClick={clearQueue} className="btn-ghost text-sm text-red-300">
+                        Limpar a fila e começar de novo
+                      </button>
                     </div>
                   )}
                 </div>
