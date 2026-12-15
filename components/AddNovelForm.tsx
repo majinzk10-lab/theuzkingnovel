@@ -55,6 +55,10 @@ export function AddNovelForm() {
       toast("Escolha primeiro o arquivo EPUB.", "error");
       return;
     }
+    if (!rightsType) {
+      toast("Marque a caixinha de direitos da obra.", "error");
+      return;
+    }
     const supabase = getBrowserSupabase();
     if (!supabase) {
       toast("Site ainda sem Supabase configurado.", "error");
@@ -201,28 +205,33 @@ export function AddNovelForm() {
       <div className="panel space-y-3 p-4">
         <h2 className="section-title">Direitos da obra (obrigatório)</h2>
         <p className="text-xs text-dim">
-          Só publique obras próprias, licenciadas, autorizadas ou em domínio público.
+          Marque uma caixinha. Só publique obras próprias, licenciadas,
+          autorizadas ou em domínio público.
         </p>
-        <select
-          value={rightsType}
-          onChange={(e) => setRightsType(e.target.value)}
-          required
-          className={inputClass}
-        >
-          <option value="">Tipo de direito…</option>
-          <option value="own">Obra própria (sou o autor)</option>
-          <option value="licensed">Licenciada</option>
-          <option value="authorized">Autorizada pelo autor/editora</option>
-          <option value="public_domain">Domínio público</option>
-        </select>
-        <textarea
-          value={rightsDeclaration}
-          onChange={(e) => setRightsDeclaration(e.target.value)}
-          placeholder="Declaração: ex. “Sou o autor desta obra e autorizo a publicação e tradução no TheuzKingNovel.”"
-          required
-          rows={3}
-          className={inputClass}
-        />
+        {[
+          ["own", "Sou o autor desta obra"],
+          ["public_domain", "É domínio público"],
+          ["authorized", "Tenho autorização/licença do autor ou editora"],
+        ].map(([value, label]) => (
+          <label key={value} className="flex items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={rightsType === value}
+              onChange={() => {
+                setRightsType(value);
+                setRightsDeclaration(
+                  value === "own"
+                    ? "Sou o autor desta obra e autorizo a publicação e tradução no TheuzKingNovel."
+                    : value === "public_domain"
+                      ? "Esta obra está em domínio público."
+                      : "Tenho autorização/licença para publicar e traduzir esta obra no TheuzKingNovel.",
+                );
+              }}
+              className="h-4 w-4"
+            />
+            {label}
+          </label>
+        ))}
       </div>
 
       <button

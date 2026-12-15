@@ -107,7 +107,7 @@ export async function POST(req: Request) {
 
   const rows = chapters.map((c, i) => ({
     novel_id: novel.id,
-    number: c.number ?? i + 1,
+    number: i + 1,
     title: c.title || `Capítulo ${i + 1}`,
     original_text: c.text,
     is_translated: false,
@@ -120,8 +120,10 @@ export async function POST(req: Request) {
   for (let i = 0; i < rows.length; i += 200) {
     const { error } = await supabase.from("chapters").insert(rows.slice(i, i + 200));
     if (error) {
+      // Sem capítulos não fica obra fantasma (que daria 404 depois).
+      await supabase.from("novels").delete().eq("id", novel.id);
       return NextResponse.json(
-        { error: `Obra criada, mas capítulos falharam: ${error.message}`, novelId: novel.id },
+        { error: `Capítulos falharam e a obra não foi publicada: ${error.message}` },
         { status: 500 },
       );
     }
