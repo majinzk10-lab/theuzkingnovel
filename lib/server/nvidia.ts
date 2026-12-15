@@ -37,6 +37,7 @@ export const TRANSLATION_MODEL =
   process.env.NVIDIA_TRANSLATION_MODEL ?? "nvidia/nemotron-3-ultra-550b-a55b";
 
 export const IMAGE_MODELS: string[] = [
+  "black-forest-labs/flux.1-schnell",
   process.env.NVIDIA_IMAGE_MODEL ?? "black-forest-labs/flux.1-schnell",
   "black-forest-labs/flux.2-klein-4b",
   "black-forest-labs/flux-3-image-klein",
@@ -156,8 +157,14 @@ export async function generateImage(
         if (res.ok) {
           const json = (await res.json()) as {
             artifacts?: { base64?: string }[];
+            data?: { b64_json?: string; base64?: string }[];
+            image?: string;
           };
-          const base64 = json.artifacts?.[0]?.base64;
+          const base64 =
+            json.artifacts?.[0]?.base64 ??
+            json.data?.[0]?.b64_json ??
+            json.data?.[0]?.base64 ??
+            json.image;
           if (base64) return { base64, model };
           errors.push(`${model}: resposta sem imagem`);
           break;

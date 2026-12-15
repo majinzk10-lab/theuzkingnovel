@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
 import { decryptSecret } from "@/lib/server/crypto";
 import * as nvidia from "@/lib/server/nvidia";
+import * as gemini from "@/lib/server/gemini";
 import { coverPrompt } from "@/lib/server/translation-core";
 
 /** Gera capa com IA (NVIDIA, chaves doadas) para a obra. */
@@ -43,5 +44,27 @@ export async function POST(req: Request) {
       lastError = err instanceof Error ? err.message : "falhou";
     }
   }
-  return NextResponse.json({ error: `Não consegui gerar a capa: ${lastError}` }, { status: 502 });
+  // Reserva: Gemini, se houver chave cadastrada.
+  const { data: geminiCreds } = await supabase
+    .from("api_credentials")
+    .select("*")
+    .eq("provider", "gemini")
+    .eq("consent", true)
+    .is("revoked_at", null);
+  for (const credential of geminiCreds ?? []) {
+    try {
+      const apiKey = decryptSecret(credential.encrypted_key as string);
+      const image = await gemini.generateImage(apiKey, coverPrompt(novel.title, novel.synopsis));
+      const path = `${novel.owner_id}/${novel.id}.jpg`;
+      const { error } = await supabase.storage.from("covers").upload(path, Buffer.from(image.base64, "base64"), { contentType: "image/jpeg", upsert: true });
+      if (error) throw new Error(error.message);
+      const { data: pub } = supabase.storage.from("covers").getPublicUrl(path);
+      const url = `${pub.publicUrl}?v=${Date.now()}`;
+      await supabase.from("novels").update({ cover_url: url }).eq("id", novel.id);
+      return NextResponse.json({ coverUrl: url });
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "falhou";
+    }
+  }
+  return NextResponse.json({ error: `Não consegui gerar a capa agora. Tente de novo em alguns minutos. (${lastError.slice(0, 160)})` }, { status: 502 });
 }
