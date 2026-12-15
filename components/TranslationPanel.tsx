@@ -554,7 +554,7 @@ export function TranslationPanel() {
             ) : (
               <Languages className="h-4 w-4" aria-hidden />
             )}
-            {enqueueing ? "Enfileirando…" : "Traduzir tudo em segundo plano"}
+            {enqueueing ? "Enfileirando…" : "Gerar imagens em segundo plano"}
           </button>
         </div>
         {novels.length === 0 && (
@@ -616,9 +616,9 @@ export function TranslationPanel() {
                         capítulo {processing[0].chapters?.number ?? "?"}
                       </>
                     ) : queued > 0 ? (
-                      "Aguardando o tradutor acordar…"
+                      "Aguardando as máquinas acordarem…"
                     ) : (
-                      "Tradutor livre."
+                      "Máquinas livres, fila vazia."
                     )}
                   </p>
                   <div className="h-2 overflow-hidden rounded-full bg-surface2">
