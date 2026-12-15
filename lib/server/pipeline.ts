@@ -1,5 +1,6 @@
 import { decryptSecret } from "./crypto";
 import * as nvidia from "./nvidia";
+import { generateFreeImage } from "./freeimage";
 import * as gemini from "./gemini";
 import { coverPrompt, scenePrompt } from "./translation-core";
 import { isProvider, PROVIDER_LABEL, type Provider } from "../providers";
@@ -406,7 +407,13 @@ async function generateChapterImages(
                 /\b(lingerie|underwear|bikini|swimsuit|nude|naked|sexy|seductive|revealing|cleavage)\b/gi,
                 "elegant outfit",
               ) + ", fully clothed, modest outfit, safe for work, wholesome";
-            image = await nvidia.generateImage(apiKey, scenePrompt(softened));
+            try {
+              image = await nvidia.generateImage(apiKey, scenePrompt(softened));
+            } catch {
+              // FLUX segue devolvendo preto: gerador gratuito garante
+              // a ilustração colorida da cena suavizada.
+              image = await generateFreeImage(scenePrompt(softened));
+            }
           }
           const path = await uploadImage(
             "chapter-images",
