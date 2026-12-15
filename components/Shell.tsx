@@ -16,7 +16,13 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <Header />
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-4 lg:pb-12">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 pb-24 pt-4 lg:pb-12">
+        {children}
+        <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-dim">
+          Site desenvolvido por uma só pessoa:{" "}
+          <span className="font-bold text-ink">TheuzKaiser</span>
+        </footer>
+      </main>
       <BottomNav />
       <TranslationPill />
     </>
