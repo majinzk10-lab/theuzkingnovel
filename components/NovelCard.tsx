@@ -20,7 +20,11 @@ export function NovelCover({
 }) {
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   useEffect(() => {
-    setAgeConfirmed(sessionStorage.getItem("tkn-age-confirmed") === "1");
+    const check = () =>
+      setAgeConfirmed(localStorage.getItem("tkn-age-confirmed") === "1");
+    check();
+    window.addEventListener("tkn-age-confirmed", check);
+    return () => window.removeEventListener("tkn-age-confirmed", check);
   }, []);
   const veiled = novel.is_adult && !ageConfirmed;
   return (

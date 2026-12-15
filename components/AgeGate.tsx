@@ -12,7 +12,7 @@ export function AgeGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"checking" | "blocked" | "allowed">("checking");
 
   useEffect(() => {
-    if (sessionStorage.getItem("tkn-age-confirmed") === "1") {
+    if (localStorage.getItem("tkn-age-confirmed") === "1") {
       setState("allowed");
       return;
     }
@@ -36,7 +36,8 @@ export function AgeGate({ children }: { children: ReactNode }) {
   }, []);
 
   async function confirm() {
-    sessionStorage.setItem("tkn-age-confirmed", "1");
+    localStorage.setItem("tkn-age-confirmed", "1");
+    window.dispatchEvent(new Event("tkn-age-confirmed"));
     const supabase = getBrowserSupabase();
     if (supabase) {
       const { data: userData } = await supabase.auth.getUser();
