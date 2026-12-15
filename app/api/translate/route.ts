@@ -19,6 +19,10 @@ export async function POST(req: Request) {
     chapterIds?: string[];
     provider?: string;
     imageProvider?: string;
+    /** Refaz capítulos já traduzidos (ex.: tradução contaminada). */
+    retranslate?: boolean;
+    /** Só gera imagens dos capítulos já traduzidos sem imagens. */
+    illustrate?: boolean;
   };
   if (!body.novelId) {
     return NextResponse.json({ error: "novelId é obrigatório." }, { status: 400 });
@@ -59,8 +63,7 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  // Sem imagens dentro dos capítulos: image_provider fica só por
-  // compatibilidade com trabalhos antigos.
+  // Imagens das cenas são geradas com NVIDIA (FLUX) no mesmo trabalho.
   const imageProvider: Provider = "nvidia";
 
   let query = supabase
@@ -76,9 +79,23 @@ export async function POST(req: Request) {
   // páginas em imagem (mangá/manhwa) não têm texto e ficam fora.
   const withText = (chapters ?? []).filter((c) => (c.char_count ?? 0) > 0);
   const pending = withText.filter((c) => !c.is_translated);
-  const wanted = body.chapterIds?.length
-    ? withText.filter((c) => !c.is_translated)
-    : pending;
+  // Retradução explícita (capítulos nomeados + retranslate) inclui os
+  // já traduzidos: a tradução atual fica no ar até a nova publicar.
+  // Ilustrar: capítulos já traduzidos que ainda não têm imagens.
+  let wanted = pending;
+  if (body.chapterIds?.length && body.retranslate) {
+    wanted = withText;
+  } else if (body.illustrate) {
+    const { data: imageRows } = await supabase
+      .from("chapter_images")
+      .select("chapter_id")
+      .in(
+        "chapter_id",
+        withText.map((c) => c.id),
+      );
+    const withImages = new Set((imageRows ?? []).map((r) => r.chapter_id));
+    wanted = withText.filter((c) => c.is_translated && !withImages.has(c.id));
+  }
   if (wanted.length === 0) {
     return NextResponse.json({ queued: 0, alreadyQueued: 0 });
   }
@@ -113,6 +130,7 @@ export async function POST(req: Request) {
     status: "queued",
     provider,
     image_provider: imageProvider,
+    retranslate: Boolean(body.retranslate && c.is_translated),
   }));
   const { data: jobs, error: insertError } = await supabase
     .from("translation_jobs")

@@ -17,7 +17,9 @@ import { isPortugueseParagraph } from "../language";
  * - recusa/resumo do modelo nunca é publicado (translation-core);
  * - o texto original fica guardado; a tradução salva serve para todo mundo;
  * - limite da NVIDIA (429/502) volta o capítulo para a fila e reveza a chave;
- * - imagens dentro dos capítulos NÃO são geradas (decisão do dono).
+ * - depois de traduzir, gera até 2 imagens das cenas do capítulo
+ *   (aparência/roupa/cenário) e salva para todo mundo; falha de imagem
+ *   NÃO derruba a tradução — fica registrada e dá para ilustrar depois.
  */
 
 interface JobRow {
@@ -29,6 +31,8 @@ interface JobRow {
   attempts: number;
   provider?: string | null;
   image_provider?: string | null;
+  /** Refaz capítulo já traduzido (ex.: tradução contaminada). */
+  retranslate?: boolean | null;
 }
 
 async function uploadImage(
@@ -60,11 +64,11 @@ export async function processTranslationJob(jobId: string): Promise<void> {
   if (jobError || !job) throw new Error(`Job ${jobId} não encontrado.`);
   const j = job as JobRow;
   // Capítulos são sempre traduzidos com NVIDIA (Ultra, com reserva
-  // rápida Lightning). O Gemini só ajuda na sinopse automática, e a
-  // capa é só NVIDIA — sem imagens dentro dos capítulos.
+  // rápida Lightning). Depois de traduzir, o capítulo ganha imagens
+  // das cenas (FLUX/NVIDIA), salvas para todo mundo.
   const provider: Provider = "nvidia";
   // image_provider fica só por compatibilidade com jobs antigos e
-  // para o registro de contribuição; nenhuma imagem é gerada aqui.
+  // para o registro de contribuição; as imagens são sempre NVIDIA.
   const imageProvider: Provider = isProvider(j.image_provider)
     ? j.image_provider
     : "nvidia";
@@ -121,11 +125,23 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       .eq("novel_id", j.novel_id);
     const glossary = glossaryRows ?? [];
 
-    // Capítulo já traduzido: nada a fazer (repetir o job não duplica nada).
-    if (chapter.is_translated && chapter.translated_text) {
+    // Capítulo já traduzido: só ilustra se ainda não tiver imagens
+    // (job de ilustração) — exceto em retradução explícita, que refaz
+    // do original e só troca o texto publicado quando a nova tradução
+    // valida (e aí as imagens são refeitas para o texto novo).
+    if (!j.retranslate && chapter.is_translated && chapter.translated_text) {
+      const warnings = await generateChapterImages(
+        candidates,
+        novel,
+        chapter,
+        chapter.translated_text as string,
+      );
       await supabase
         .from("translation_jobs")
-        .update({ status: "published", error: null })
+        .update({
+          status: "published",
+          error: warnings.length ? warnings.join(" | ") : null,
+        })
         .eq("id", jobId);
       return;
     }
@@ -205,27 +221,49 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       .update({ last_used_at: new Date().toISOString() })
       .eq("id", usedCredential.id);
 
-    await supabase.from("contributions").insert({
-      user_id: usedCredential.user_id,
-      kind: "translation",
-      chapters_count: 1,
-      chars_count: translatedText.length,
-      novel_id: j.novel_id,
-      chapter_id: j.chapter_id,
-      provider,
-      image_provider: imageProvider,
-    });
+    // Imagens das cenas, no mesmo trabalho. Na retradução, as imagens
+    // antigas saem primeiro (os parágrafos podem ter mudado de lugar).
+    // Falha de imagem não derruba a tradução: vira aviso no job.
+    if (j.retranslate) {
+      await supabase.from("chapter_images").delete().eq("chapter_id", j.chapter_id);
+    }
+    const imageWarnings = await generateChapterImages(
+      [usedCredential, ...candidates.filter((c) => c.id !== usedCredential.id)],
+      novel,
+      chapter,
+      translatedText,
+    );
+
+    // Retradução não conta capítulo de novo no ranking: é o mesmo
+    // capítulo sendo refeito, não um capítulo novo ajudado.
+    if (!j.retranslate) {
+      await supabase.from("contributions").insert({
+        user_id: usedCredential.user_id,
+        kind: "translation",
+        chapters_count: 1,
+        chars_count: translatedText.length,
+        novel_id: j.novel_id,
+        chapter_id: j.chapter_id,
+        provider,
+        image_provider: imageProvider,
+      });
+    }
 
     await supabase
       .from("translation_jobs")
-      .update({ status: "published", error: null })
+      .update({
+        status: "published",
+        error: imageWarnings.length ? imageWarnings.join(" | ") : null,
+      })
       .eq("id", jobId);
 
     await supabase.from("notifications").insert({
       user_id: j.user_id,
       type: "translation_completed",
-      title: "Capítulo traduzido",
-      body: `"${novel.title}" — capítulo ${chapter.number} traduzido para português.`,
+      title: j.retranslate ? "Capítulo retraduzido" : "Capítulo traduzido",
+      body: j.retranslate
+        ? `"${novel.title}" — capítulo ${chapter.number} retraduzido e atualizado.`
+        : `"${novel.title}" — capítulo ${chapter.number} traduzido para português.`,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido.";
@@ -237,6 +275,75 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       .eq("id", jobId);
     throw err;
   }
+}
+
+/**
+ * Gera até 2 imagens das cenas do capítulo traduzido (aparência, roupa,
+ * cenário) e salva no capítulo para todo mundo. Capítulo que já tem
+ * imagens é pulado. Devolve avisos (não lança): imagem nunca derruba
+ * a tradução.
+ */
+async function generateChapterImages(
+  candidates: { id: string; encrypted_key: unknown }[],
+  novel: { id: string; owner_id: string },
+  chapter: { id: string },
+  translatedText: string,
+): Promise<string[]> {
+  const warnings: string[] = [];
+  const supabase = getServiceSupabase();
+  const { data: existing } = await supabase
+    .from("chapter_images")
+    .select("id")
+    .eq("chapter_id", chapter.id)
+    .limit(1);
+  if (existing && existing.length > 0) return warnings;
+
+  for (const candidate of candidates) {
+    try {
+      const apiKey = decryptSecret(candidate.encrypted_key as string);
+      const scenes = await nvidia.extractScenes(apiKey, translatedText, 2);
+      if (scenes.length === 0) return warnings;
+      let generated = 0;
+      for (const scene of scenes) {
+        try {
+          const image = await nvidia.generateImage(
+            apiKey,
+            scenePrompt(scene.prompt),
+          );
+          const path = await uploadImage(
+            "chapter-images",
+            `${novel.owner_id}/${novel.id}/${chapter.id}/${scene.paragraphIndex}.jpg`,
+            image.base64,
+          );
+          const { error } = await supabase.from("chapter_images").upsert(
+            {
+              chapter_id: chapter.id,
+              paragraph_index: scene.paragraphIndex,
+              image_url: path,
+              prompt: scene.prompt,
+              model: image.model,
+            },
+            { onConflict: "chapter_id,paragraph_index" },
+          );
+          if (error) throw new Error(error.message);
+          generated++;
+        } catch (err) {
+          warnings.push(
+            `Imagem do parágrafo ${scene.paragraphIndex}: ${
+              err instanceof Error ? err.message.slice(0, 160) : "falhou"
+            }`,
+          );
+        }
+      }
+      if (generated > 0) return warnings;
+      // Nenhuma imagem saiu com esta chave: tenta a próxima do pool.
+    } catch (err) {
+      warnings.push(
+        `Imagens: ${err instanceof Error ? err.message.slice(0, 160) : "falhou"}`,
+      );
+    }
+  }
+  return warnings;
 }
 
 /** Gera capa (com o nome da obra) quando a obra ainda não tem. */

@@ -32,7 +32,7 @@ export const GUIDE_STEPS = [
   },
   {
     title: "6. Traduza os capítulos",
-    body: "Na página da obra, toque em “Traduzir capítulos pendentes”: as máquinas traduzem em segundo plano com a sua chave NVIDIA e a tradução fica salva para todo mundo. A capa também pode ser gerada por IA, no botão embaixo da capa. Capítulo ainda no original dá para ler com o tradutor do navegador enquanto a tradução não fica pronta.",
+    body: "Na página da obra, toque em “Traduzir capítulos pendentes”: as máquinas traduzem em segundo plano com a sua chave NVIDIA (modelo forte, com um modelo rápido de reserva se ele limitar) e a tradução fica salva para todo mundo. Cada capítulo traduzido ganha até 2 imagens das cenas, geradas pela IA e salvas no capítulo. A capa também pode ser gerada por IA, no botão embaixo da capa. Capítulo ainda no original dá para ler com o tradutor do navegador enquanto a tradução não fica pronta.",
     href: "/traducao",
     cta: "Gerar capa",
   },

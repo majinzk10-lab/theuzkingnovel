@@ -18,6 +18,41 @@ export class RateLimitError extends Error {
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Contaminação de modelo: conversa de IA misturada na tradução
+ * ("como modelo de linguagem", recusas, "aqui está a tradução" etc.).
+ * Só padrões fortes de meta-conversa — diálogo de personagem comum
+ * ("desculpe", "não posso ir") não casa com estes padrões.
+ * Retorna o trecho encontrado, ou null se o texto está limpo.
+ */
+const CONTAMINATION_PATTERNS: RegExp[] = [
+  /como (um )?modelo de linguagem/i,
+  /como (uma )?intelig[êe]ncia artificial/i,
+  /sou (um|uma) (modelo de linguagem|intelig[êe]ncia artificial|ia\b)/i,
+  /n[ãa]o posso (fornecer|traduzir|reproduzir|ajudar|continuar|completar|gerar)/i,
+  /desculpe,? (mas )?(n[ãa]o posso|n[ãa]o consigo)/i,
+  /resumo geral dos acontecimentos/i,
+  /devido a restri[çc][õo]es de direitos autorais/i,
+  /aqui est[áa] (a|o) (tradu[çc][ãa]o|texto traduzido)/i,
+  /segue (a|o) (tradu[çc][ãa]o|texto traduzido)/i,
+  /(estou )?pronto para traduzir/i,
+  /aguardando (o|seu) (texto|cap[íi]tulo|trecho)/i,
+  /(pode|favor) (enviar|colar|fornecer) o (texto|cap[íi]tulo|trecho)/i,
+  /criado por pesquisadores/i,
+  /as an ai( language model)?/i,
+  /i (can'?t|cannot) (translate|help|provide|complete)/i,
+  /here is the translation/i,
+  /i apologize,? but/i,
+];
+
+export function findModelContamination(text: string): string | null {
+  for (const pattern of CONTAMINATION_PATTERNS) {
+    const match = text.match(pattern);
+    if (match) return match[0];
+  }
+  return null;
+}
+
 export type ChatFn = (
   messages: { role: string; content: string }[],
   opts?: { maxTokens?: number; temperature?: number },
@@ -147,19 +182,33 @@ export async function translateChapterWith(
   }
 
   const fullText = result.join("\n\n");
-  // Recusa/resumo do modelo nunca é publicado como tradução.
-  if (
-    /não posso (fornecer|traduzir|reproduzir)|resumo geral dos acontecimentos|devido a restrições de direitos autorais/i.test(
-      fullText,
-    )
-  ) {
+  // Recusa, resumo ou conversa de IA misturada nunca é publicado.
+  const contamination = findModelContamination(fullText);
+  if (contamination) {
     throw new Error(
-      "O modelo recusou traduzir e devolveu um resumo. Capítulo não publicado; tente de novo.",
+      `O modelo misturou conversa de IA na tradução ("${contamination}"). Capítulo não publicado; tente de novo.`,
     );
   }
   if (fullText.length < originalText.length * 0.35) {
     throw new Error(
       "Tradução muito curta comparada ao original (possível resumo/recusa). Capítulo não publicado.",
+    );
+  }
+  // Texto inventado (cenas que não existem no original) estica a
+  // tradução bem além do original: pt-BR fica perto do tamanho do
+  // inglês, então um excesso grande é sinal de contaminação.
+  if (fullText.length > originalText.length * 1.6) {
+    throw new Error(
+      "Tradução muito maior que o original (possível texto inventado pelo modelo). Capítulo não publicado; tente de novo.",
+    );
+  }
+  const finalParagraphs = fullText
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (finalParagraphs.length > paragraphs.length * 1.5 + 3) {
+    throw new Error(
+      "Tradução com parágrafos demais comparada ao original (possível texto inventado pelo modelo). Capítulo não publicado; tente de novo.",
     );
   }
   const remaining = findNonPortugueseParagraphs(fullText);
@@ -211,7 +260,7 @@ export async function extractScenesWith(
           "Você escolhe cenas para ilustrar um capítulo de novel. " +
           `Escolha até ${maxScenes} parágrafos onde aparência, roupa ou estilo de personagem são descritos. ` +
           'Responda SOMENTE com JSON válido: [{"paragraphIndex":0,"prompt":"english image prompt"}]. ' +
-          "O prompt deve ser em inglês, descrevendo personagem, roupa, cenário e clima, " +
+          "O prompt deve ser em inglês, descrevendo personagem, roupa fiel ao texto (inclusive roupa íntima quando descrita, sem nudez explícita), cenário e clima, " +
           "estilo Semi-Realistic Digital Anime Art, sem texto na imagem. " +
           "Se nenhum parágrafo servir, responda [].",
       },

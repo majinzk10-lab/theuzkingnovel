@@ -194,9 +194,14 @@ export function repairNonPortugueseParagraphs(
 export function extractScenes(
   apiKey: string,
   translatedText: string,
-  maxScenes = 3,
+  maxScenes = 2,
 ): Promise<ScenePrompt[]> {
-  return extractScenesWith(chatFn(apiKey), translatedText, maxScenes);
+  // Escolher cenas é tarefa leve: modelo rápido, sem gastar o Ultra.
+  return extractScenesWith(
+    chatFn(apiKey, FALLBACK_TRANSLATION_MODEL),
+    translatedText,
+    maxScenes,
+  );
 }
 
 /**
