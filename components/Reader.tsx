@@ -336,6 +336,7 @@ export function Reader({
           )}
 
           <article
+            lang={isTranslated ? "pt-BR" : "en"}
             className="mt-6 text-justify font-serif"
             style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
           >
