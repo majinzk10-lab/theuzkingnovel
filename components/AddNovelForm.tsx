@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { parseCbzFiles, parseEpub, type EpubImportResult } from "@/lib/epub";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { GENRES } from "@/lib/types";
@@ -77,6 +77,21 @@ export function AddNovelForm() {
   const [busy, setBusy] = useState(false);
   const [coverMode, setCoverMode] = useState<"arquivo" | "manual" | "ia">("arquivo");
   const [manualCover, setManualCover] = useState<string | undefined>(undefined);
+  const [existingNovel, setExistingNovel] = useState("");
+  const [myNovels, setMyNovels] = useState<{ id: string; title: string }[]>([]);
+  useEffect(() => {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session) return;
+      const { data: novels } = await supabase
+        .from("novels")
+        .select("id, title")
+        .eq("owner_id", data.session.user.id)
+        .order("created_at", { ascending: false });
+      setMyNovels(novels ?? []);
+    });
+  }, []);
   async function onFiles(files: File[]) {
     setBusy(true);
     try {
@@ -121,7 +136,7 @@ export function AddNovelForm() {
       toast("Escolha primeiro o arquivo EPUB.", "error");
       return;
     }
-    if (!rightsType) {
+    if (!existingNovel && !rightsType) {
       toast("Marque a caixinha de direitos da obra.", "error");
       return;
     }
@@ -170,6 +185,40 @@ export function AddNovelForm() {
           ...c,
           images: (c.images ?? []).map(() => paths[cursor++]),
         }));
+      }
+      if (existingNovel) {
+        const { count } = await supabase
+          .from("chapters")
+          .select("id", { count: "exact", head: true })
+          .eq("novel_id", existingNovel);
+        let start = (count ?? 0) + 1;
+        for (let i = 0; i < chaptersToSend.length; ) {
+          let end = i;
+          let size = 0;
+          while (end < chaptersToSend.length && size < 600_000) {
+            size += (chaptersToSend[end].text?.length ?? 0) + 500;
+            end++;
+          }
+          const batchRes = await fetch("/api/import-chapters", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.session.access_token}`,
+            },
+            body: JSON.stringify({
+              novelId: existingNovel,
+              startNumber: start,
+              chapters: chaptersToSend.slice(i, end),
+            }),
+          });
+          const batchJson = await batchRes.json().catch(() => ({}));
+          if (!batchRes.ok) throw new Error(batchJson.error ?? "Falha ao adicionar capítulos.");
+          start += end - i;
+          i = end;
+        }
+        toast(`${chaptersToSend.length} capítulo(s) adicionados à obra.`, "success");
+        window.location.href = `/obra/${existingNovel}`;
+        return;
       }
       let firstBatch = 0;
       let firstSize = 0;
@@ -255,6 +304,30 @@ export function AddNovelForm() {
 
   return (
     <form onSubmit={submit} className="space-y-5">
+      <div className="panel space-y-2 p-4">
+        <label className="section-title block" htmlFor="existing-novel">
+          Adicionar capítulos a uma obra já feita?
+        </label>
+        <select
+          id="existing-novel"
+          value={existingNovel}
+          onChange={(e) => setExistingNovel(e.target.value)}
+          className="input w-full"
+        >
+          <option value="">Não, é uma obra nova</option>
+          {myNovels.map((n) => (
+            <option key={n.id} value={n.id}>
+              {n.title}
+            </option>
+          ))}
+        </select>
+        {existingNovel && (
+          <p className="text-xs text-dim">
+            Só os capítulos do arquivo entram, no fim da obra. Sem sinopse,
+            capa ou direitos de novo.
+          </p>
+        )}
+      </div>
       <div className="rounded-2xl border border-dashed border-line bg-surface p-5 text-center">
         <p className="section-title">Novel, mangá, manhwa e manhua</p>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
@@ -460,7 +533,7 @@ export function AddNovelForm() {
         disabled={busy || !parsed}
         className="btn-primary w-full py-3"
       >
-        {busy ? "Publicando…" : "Publicar novel"}
+        {busy ? "Publicando…" : existingNovel ? "Adicionar capítulos" : "Publicar obra"}
       </button>
     </form>
   );
