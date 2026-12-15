@@ -14,6 +14,7 @@ export interface EpubChapter {
   number: number;
   title: string;
   text: string;
+  images?: string[];
 }
 
 export interface EpubImportResult {
@@ -126,11 +127,61 @@ export async function parseEpub(file: File): Promise<EpubImportResult> {
   }
 
   if (chapters.length === 0 || totalTextChars < 1000) {
-    throw new Error(
-      imageCount > 0
-        ? "Este EPUB parece ser só de imagens (mangá/manhwa). O TheuzKingNovel é só de novels em texto."
-        : "Não encontrei capítulos em texto neste EPUB. Verifique o arquivo e tente outro EPUB em texto.",
-    );
+    // Mangá/manhwa/manhua: páginas em imagem, sem tradução.
+    const pages: string[] = [];
+    for (const id of spineIds) {
+      const item = manifest.get(id);
+      if (!item) continue;
+      if (item.type.startsWith("image/")) {
+        const f = zip.file(opfDir + item.href);
+        if (f) pages.push(`data:${item.type};base64,${await f.async("base64")}`);
+        continue;
+      }
+      if (!/x?html/i.test(item.type)) continue;
+      const docFile = zip.file(opfDir + item.href);
+      if (!docFile) continue;
+      const html = await docFile.async("string");
+      const docDir = item.href.includes("/")
+        ? item.href.slice(0, item.href.lastIndexOf("/") + 1)
+        : "";
+      for (const m of html.matchAll(/<img[^>]+src="([^"]+)"/gi)) {
+        const src = decodeURIComponent(m[1]).replace(/^\.\//, "");
+        const parts = (docDir + src).split("/");
+        const norm: string[] = [];
+        for (const part of parts) {
+          if (part === "..") norm.pop();
+          else if (part && part !== ".") norm.push(part);
+        }
+        const path = norm.join("/");
+        const imgItem = [...manifest.values()].find((i) => i.href === path);
+        const f = zip.file(opfDir + path);
+        if (f) {
+          pages.push(
+            `data:${imgItem?.type || "image/jpeg"};base64,${await f.async("base64")}`,
+          );
+        }
+      }
+    }
+    if (pages.length === 0) {
+      throw new Error(
+        "Não encontrei capítulos nem páginas neste EPUB. Verifique o arquivo e tente outro.",
+      );
+    }
+    return {
+      title,
+      author,
+      synopsis,
+      language,
+      coverDataUrl: coverDataUrl ?? pages[0],
+      chapters: [
+        {
+          number: 1,
+          title: title ? `1 - ${title}` : "Capítulo 1",
+          text: "",
+          images: pages,
+        },
+      ],
+    };
   }
 
   return { title, author, synopsis, language, coverDataUrl, chapters };

@@ -59,6 +59,7 @@ export interface TranslationCredit {
 }
 
 export const GENRES = [
+  "Novel", "Mangá", "Manhwa", "Manhua",
   "Ação", "Aventura", "Comédia", "Drama", "Fantasia", "Ficção científica",
   "Horror", "Mistério", "Romance", "Slice of Life", "Sobrenatural",
   "Wuxia", "Xianxia", "Xuanhuan", "Reencarnação", "Sistema", "Cultivo",

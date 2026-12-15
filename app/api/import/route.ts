@@ -10,6 +10,7 @@ interface ImportChapter {
   number: number;
   title: string;
   text: string;
+  images?: string[];
 }
 
 export async function POST(req: Request) {
@@ -46,10 +47,15 @@ export async function POST(req: Request) {
     );
   }
   const chapters = (body.chapters ?? []).filter(
-    (c) => c.text && c.text.trim().length > 0,
+    (c) =>
+      (c.text && c.text.trim().length > 0) ||
+      (c.images && c.images.length > 0),
   );
   if (chapters.length === 0) {
-    return NextResponse.json({ error: "Nenhum capítulo com texto." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Nenhum capítulo com texto ou páginas." },
+      { status: 400 },
+    );
   }
   if (chapters.length > 3000) {
     return NextResponse.json({ error: "Máximo de 3000 capítulos por importação." }, { status: 400 });
@@ -118,16 +124,21 @@ export async function POST(req: Request) {
     novel_id: novel.id,
     number: i + 1,
     title: c.title || `Capítulo ${i + 1}`,
-    original_text: c.text,
+    original_text: c.text || "",
     is_translated: false,
-    char_count: c.text.length,
+    char_count: (c.text || "").length,
     // Publicado na hora: sem published_at o capítulo fica invisível
     // para quem não é dono/admin (regra can_read_chapter no banco).
     published_at: new Date().toISOString(),
   }));
   // Insere em lotes para obras grandes.
+  const insertedIds: string[] = [];
   for (let i = 0; i < rows.length; i += 200) {
-    const { error } = await supabase.from("chapters").insert(rows.slice(i, i + 200));
+    const { data: inserted, error } = await supabase
+      .from("chapters")
+      .insert(rows.slice(i, i + 200))
+      .select("id, number");
+    for (const row of inserted ?? []) insertedIds[row.number - 1] = row.id;
     if (error) {
       // Sem capítulos não fica obra fantasma (que daria 404 depois).
       await supabase.from("novels").delete().eq("id", novel.id);
@@ -135,6 +146,41 @@ export async function POST(req: Request) {
         { error: `Capítulos falharam e a obra não foi publicada: ${error.message}` },
         { status: 500 },
       );
+    }
+  }
+
+  // Páginas de mangá/manhwa/manhua: sobe as imagens e liga ao capítulo.
+  for (let i = 0; i < chapters.length; i++) {
+    const images = chapters[i].images ?? [];
+    const chapterId = insertedIds[i];
+    if (!chapterId || images.length === 0) continue;
+    const imageRows = [];
+    for (let j = 0; j < images.length; j++) {
+      const match = images[j].match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+      if (!match) continue;
+      const ext = match[1].split("/")[1].replace("jpeg", "jpg");
+      const path = `${novel.id}/${chapterId}/${j}.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from("chapter-images")
+        .upload(path, Buffer.from(match[2], "base64"), {
+          contentType: match[1],
+          upsert: true,
+        });
+      if (!uploadError) {
+        imageRows.push({
+          chapter_id: chapterId,
+          image_url: path,
+          paragraph_index: j,
+          prompt: "Página do EPUB",
+        });
+      }
+    }
+    if (imageRows.length > 0) {
+      await supabase.from("chapter_images").insert(imageRows);
+      await supabase
+        .from("chapters")
+        .update({ is_translated: true })
+        .eq("id", chapterId);
     }
   }
 

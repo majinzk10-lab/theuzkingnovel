@@ -26,6 +26,7 @@ export function AddNovelForm() {
   const [synopsis, setSynopsis] = useState("");
   const [genres, setGenres] = useState<string[]>([]);
   const [isAdult, setIsAdult] = useState(false);
+  const [workType, setWorkType] = useState("Novel");
   const [rightsType, setRightsType] = useState("");
   const [rightsDeclaration, setRightsDeclaration] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,7 +82,11 @@ export function AddNovelForm() {
           title,
           author,
           synopsis,
-          genres: isAdult && !genres.includes("+18") ? [...genres, "+18"] : genres,
+          genres: [
+          workType,
+          ...genres.filter((g) => g !== workType),
+          ...(isAdult && !genres.includes("+18") ? ["+18"] : []),
+        ],
           originalLanguage: parsed.language,
           isAdult,
           rightsType,
@@ -113,8 +118,8 @@ export function AddNovelForm() {
       <div className="rounded-2xl border border-dashed border-line bg-surface p-5 text-center">
         <p className="section-title">Só novels em texto</p>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Envie um EPUB de novel em texto. EPUB só de imagens
-          (mangá/manhwa) é recusado.
+          Envie um EPUB: novel em texto para traduzir, ou mangá/manhwa/
+          manhua em páginas de imagem para ler direto.
         </p>
 
         <label className="btn-primary mt-4 cursor-pointer">
@@ -154,6 +159,26 @@ export function AddNovelForm() {
         )}
       </div>
 
+      <fieldset>
+        <legend className="section-title mb-2.5">Tipo da obra</legend>
+        <div className="flex flex-wrap gap-2">
+          {["Novel", "Mangá", "Manhwa", "Manhua"].map((t) => (
+            <button
+              type="button"
+              key={t}
+              onClick={() => setWorkType(t)}
+              className={`chip ${workType === t ? "chip-active" : ""}`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-dim">
+          Mangá, manhwa e manhua entram pelas páginas em imagem do EPUB,
+          sem tradução — é só ler e atualizar a página.
+        </p>
+      </fieldset>
+
       <div className="grid gap-3 sm:grid-cols-2">
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título da obra *" required className={inputClass} />
         <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="Autor" className={inputClass} />
@@ -175,11 +200,12 @@ export function AddNovelForm() {
               <button
                 type="button"
                 key={genre}
-                onClick={() =>
+                onClick={() => {
+                  if (genre === "+18") setIsAdult(!active);
                   setGenres((prev) =>
                     active ? prev.filter((g) => g !== genre) : [...prev, genre],
-                  )
-                }
+                  );
+                }}
                 className={`chip ${active ? "chip-active" : ""} ${
                   genre === "+18" && !active ? "text-red-400" : ""
                 }`}

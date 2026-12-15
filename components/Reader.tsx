@@ -339,6 +339,16 @@ export function Reader({
             className="mt-6 text-justify font-serif"
             style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
           >
+            {paragraphs.length === 0 &&
+              images.map((img) => (
+                <img
+                  key={img.id}
+                  src={img.image_url}
+                  alt="Página do capítulo"
+                  loading="lazy"
+                  className="mb-2 w-full rounded-lg"
+                />
+              ))}
             {paragraphs.map((paragraph, i) => (
               <div key={i}>
                 <p className="mb-5 whitespace-pre-line">{paragraph}</p>
@@ -347,13 +357,10 @@ export function Reader({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={img.image_url}
-                      alt="Ilustração gerada por IA para esta cena"
+                      alt="Página do capítulo"
                       loading="lazy"
                       className="w-full rounded-2xl"
                     />
-                    <figcaption className="mt-2 text-center font-sans text-xs opacity-55">
-                      Ilustração gerada por IA
-                    </figcaption>
                   </figure>
                 ))}
               </div>
