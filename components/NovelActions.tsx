@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, Heart, ImageIcon, Languages, Star } from "lucide-react";
+import { BookOpen, Heart, Languages, Star } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
 import { type Provider } from "@/lib/providers";
@@ -28,7 +28,6 @@ export function NovelActions({
   const [favorite, setFavorite] = useState(false);
   const [rating, setRating] = useState(0);
   const [translating, setTranslating] = useState(false);
-  const [illustrating, setIllustrating] = useState(false);
   const [continueChapter, setContinueChapter] = useState<number | null>(null);
   const [configuredProviders, setConfiguredProviders] = useState<Provider[]>([]);
 
@@ -153,41 +152,6 @@ export function NovelActions({
     }
   }
 
-  async function illustrateAll() {
-    const supabase = getBrowserSupabase();
-    if (!supabase) return;
-    const { data: session } = await supabase.auth.getSession();
-    if (!session.session) {
-      toast("Entre na sua conta e cadastre sua chave NVIDIA para ilustrar.", "error");
-      return;
-    }
-    setIllustrating(true);
-    try {
-      const res = await fetch("/api/translate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.session.access_token}`,
-        },
-        body: JSON.stringify({ novelId, provider: "nvidia", illustrate: true }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error ?? "Falha ao enfileirar as imagens.");
-      toast(
-        json.queued > 0
-          ? `Imagens em segundo plano: ${json.queued} capítulo(s) na fila para ilustrar.`
-          : json.alreadyQueued > 0
-            ? `Já está na fila: ${json.alreadyQueued} capítulo(s) aguardando as máquinas.`
-            : "Todos os capítulos traduzidos já têm imagens.",
-        "success",
-      );
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Erro ao ilustrar.", "error");
-    } finally {
-      setIllustrating(false);
-    }
-  }
-
   const readChapter = continueChapter ?? firstChapter;
   const hasNvidiaKey = configuredProviders.includes("nvidia");
   const hasTranslationKey =
@@ -243,8 +207,7 @@ export function NovelActions({
             ? `${translatedCount} de ${totalChapters} capítulo(s) traduzidos para português. `
             : ""}
           A tradução usa suas chaves (NVIDIA e Gemma 4 grátis), fica salva
-          no site e aparece para todo mundo — com até 2 imagens das cenas
-          em cada capítulo. Aperte uma vez e pode navegar enquanto traduz.
+          no site e aparece para todo mundo. Aperte uma vez e pode navegar enquanto traduz.
         </p>
         {pendingCount > 0 ? (
           <button
@@ -263,18 +226,6 @@ export function NovelActions({
               Todos os capítulos de texto já estão traduzidos. 🎉
             </p>
           )
-        )}
-        {translatedCount > 0 && (
-          <button
-            onClick={illustrateAll}
-            disabled={illustrating || !hasNvidiaKey}
-            className="btn-ghost mt-3 px-5"
-          >
-            <ImageIcon className="h-4 w-4" aria-hidden />
-            {illustrating
-              ? "Enfileirando…"
-              : "Ilustrar capítulos traduzidos (gerar imagens)"}
-          </button>
         )}
         {!hasTranslationKey && pendingCount > 0 && (
           <p className="mt-2 text-sm text-amber-300">
