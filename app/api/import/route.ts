@@ -156,6 +156,15 @@ export async function POST(req: Request) {
     if (!chapterId || images.length === 0) continue;
     const imageRows = [];
     for (let j = 0; j < images.length; j++) {
+      if (images[j].startsWith("uploads/")) {
+        imageRows.push({
+          chapter_id: chapterId,
+          image_url: images[j],
+          paragraph_index: j,
+          prompt: "Página do arquivo",
+        });
+        continue;
+      }
       const match = images[j].match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
       if (!match) continue;
       const ext = match[1].split("/")[1].replace("jpeg", "jpg");

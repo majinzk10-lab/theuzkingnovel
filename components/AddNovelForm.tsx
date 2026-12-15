@@ -135,6 +135,40 @@ export function AddNovelForm() {
     }
     setBusy(true);
     try {
+      // Páginas sobem direto ao Storage (CBZ grande não cabe no corpo).
+      let chaptersToSend = parsed.chapters;
+      const allImages = parsed.chapters.flatMap((c) => c.images ?? []);
+      if (allImages.length > 0) {
+        toast(`Enviando ${allImages.length} página(s)…`, "success");
+        const exts = allImages.map((img) => {
+          const m = img.match(/^data:image\/(\w+)/);
+          return m ? m[1].replace("jpeg", "jpg") : "jpg";
+        });
+        const upRes = await fetch("/api/page-upload", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.session.access_token}`,
+          },
+          body: JSON.stringify({ exts }),
+        });
+        const upJson = await upRes.json().catch(() => ({}));
+        if (!upRes.ok) throw new Error(upJson.error ?? "Falha ao preparar envio das páginas.");
+        const paths: string[] = [];
+        for (let i = 0; i < allImages.length; i++) {
+          const blob = await (await fetch(allImages[i])).blob();
+          const { error } = await supabase.storage
+            .from("chapter-images")
+            .uploadToSignedUrl(upJson.uploads[i].path, upJson.uploads[i].token, blob);
+          if (error) throw new Error(`Falha ao enviar página ${i + 1}: ${error.message}`);
+          paths.push(upJson.uploads[i].path);
+        }
+        let cursor = 0;
+        chaptersToSend = parsed.chapters.map((c) => ({
+          ...c,
+          images: (c.images ?? []).map(() => paths[cursor++]),
+        }));
+      }
       const res = await fetch("/api/import", {
         method: "POST",
         headers: {
@@ -155,7 +189,7 @@ export function AddNovelForm() {
           rightsType,
           rightsDeclaration,
           sourceFormat: parsed.format,
-          chapters: parsed.chapters,
+          chapters: chaptersToSend,
         }),
       });
       const json = await res.json().catch(() => ({}));
