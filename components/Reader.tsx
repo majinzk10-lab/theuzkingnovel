@@ -25,6 +25,8 @@ interface ReaderSettings {
   fontSize: number;
   lineHeight: number;
   width: number;
+  mode: "novel" | "manhwa";
+  pageGap: number;
 }
 
 export interface ReaderChapterItem {
@@ -33,8 +35,12 @@ export interface ReaderChapterItem {
   is_translated: boolean;
 }
 
+function paragraphsEmpty(images: ChapterImage[], text: string) {
+  return images.length > 0 && text.trim().length === 0;
+}
+
 /** Padrões do espaço aprovado: fonte 19, linha 1.75, largura 680. */
-const DEFAULTS: ReaderSettings = { theme: "dark", fontSize: 19, lineHeight: 1.75, width: 680 };
+const DEFAULTS: ReaderSettings = { theme: "dark", fontSize: 19, lineHeight: 1.75, width: 680, mode: "novel", pageGap: 0 };
 
 const THEMES: Record<Theme, { bg: string; text: string; bar: string; line: string }> = {
   dark: { bg: "#14141c", text: "#eceaf4", bar: "rgba(27,27,36,0.96)", line: "#2e2e3f" },
@@ -86,6 +92,8 @@ export function Reader({
   const saveTimer = useRef<number | null>(null);
   const restored = useRef(false);
 
+  const isManhwa = settings.mode === "manhwa" || (paragraphsEmpty(images, text));
+  const accent = isManhwa ? "#14b8a6" : "#8b5cf6";
   const paragraphs = useMemo(
     () => dedupeConsecutiveParagraphs(text).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
     [text],
@@ -347,7 +355,8 @@ export function Reader({
                   src={img.image_url}
                   alt="Página do capítulo"
                   loading="lazy"
-                  className="mb-2 w-full rounded-lg"
+                  className="w-full"
+                  style={{ marginBottom: settings.pageGap }}
                 />
               ))}
             {paragraphs.map((paragraph, i) => (
@@ -409,7 +418,7 @@ export function Reader({
         style={{ background: theme.bar, borderColor: theme.line }}
       >
         <div className="h-[3px] w-full" style={{ background: theme.line }}>
-          <div className="h-full bg-primary transition-[width]" style={{ width: `${progress}%` }} />
+          <div className="h-full transition-[width]" style={{ width: `${progress}%`, background: accent }} />
         </div>
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 pb-[env(safe-area-inset-bottom)]">
           {prevChapter !== null ? (
@@ -472,6 +481,29 @@ export function Reader({
 
               {sheet === "settings" ? (
                 <div className="space-y-5 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="opacity-70">Modo do leitor</span>
+                    {segmented<"novel" | "manhwa">(
+                      [
+                        { label: "Novel (roxo)", value: "novel" },
+                        { label: "Manhwa (verde)", value: "manhwa" },
+                      ],
+                      settings.mode,
+                      (mode) => update({ mode }),
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="opacity-70">Espaço entre páginas</span>
+                    {segmented<number>(
+                      [
+                        { label: "Colado", value: 0 },
+                        { label: "Pouco", value: 8 },
+                        { label: "Muito", value: 20 },
+                      ],
+                      settings.pageGap,
+                      (pageGap) => update({ pageGap }),
+                    )}
+                  </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="opacity-70">Tema</span>
                     {segmented<Theme>(
