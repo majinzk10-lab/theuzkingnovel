@@ -36,7 +36,7 @@ jobs:
       CREDENTIALS_MASTER_KEY: ${{ secrets.CREDENTIALS_MASTER_KEY }}
       NVIDIA_TRANSLATION_MODEL: nvidia/nemotron-3-ultra-550b-a55b
       NVIDIA_IMAGE_MODEL: black-forest-labs/flux.2-klein-4b
-      DRAIN_CONCURRENCY: "2"
+      DRAIN_CONCURRENCY: "1"
       DRAIN_MINUTES: "340"
     steps:
       - name: Verificar se há capítulos na fila
