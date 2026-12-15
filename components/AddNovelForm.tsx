@@ -191,7 +191,7 @@ export function AddNovelForm() {
           rightsType,
           rightsDeclaration,
           sourceFormat: parsed.format,
-          chapters: chaptersToSend.slice(0, 40),
+          chapters: chaptersToSend.slice(0, 10),
           coverDataUrl:
             coverMode === "manual"
               ? manualCover
@@ -209,8 +209,8 @@ export function AddNovelForm() {
       }
       if (!res.ok) throw new Error(json.error ?? "Falha ao importar.");
       // Restante dos capítulos em lotes (obra grande não cabe num envio só).
-      for (let i = 40; i < chaptersToSend.length; i += 40) {
-        toast(`Publicando capítulos ${i + 1}–${Math.min(i + 40, chaptersToSend.length)} de ${chaptersToSend.length}…`, "success");
+      for (let i = 10; i < chaptersToSend.length; i += 10) {
+        toast(`Publicando capítulos ${i + 1}–${Math.min(i + 10, chaptersToSend.length)} de ${chaptersToSend.length}…`, "success");
         const batchRes = await fetch("/api/import-chapters", {
           method: "POST",
           headers: {
@@ -220,7 +220,7 @@ export function AddNovelForm() {
           body: JSON.stringify({
             novelId: json.novelId,
             startNumber: i + 1,
-            chapters: chaptersToSend.slice(i, i + 40),
+            chapters: chaptersToSend.slice(i, i + 10),
           }),
         });
         const batchJson = await batchRes.json().catch(() => ({}));
