@@ -9,7 +9,9 @@ on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
-
+concurrency:
+  group: tradutor-fila
+  cancel-in-progress: false
 # Várias máquinas simultâneas: cada rodada sobe 4 máquinas do GitHub,
 # cada uma traduzindo capítulos diferentes da fila ao mesmo tempo,
 # sempre com a chave NVIDIA de quem pediu/doou. A reivindicação de
