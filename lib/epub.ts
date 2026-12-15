@@ -117,7 +117,7 @@ export async function parseEpub(file: File): Promise<EpubImportResult> {
     const heading =
       firstTag(html, "h1") ?? firstTag(html, "h2") ?? firstTag(html, "title");
     const text = stripHtml(html);
-    if (text.length < 200) continue; // capa, sumário, páginas vazias
+    if (text.length < 40) continue; // capa, sumário, páginas vazias
     totalTextChars += text.length;
     chapters.push({
       number: chapters.length + 1,
@@ -126,7 +126,25 @@ export async function parseEpub(file: File): Promise<EpubImportResult> {
     });
   }
 
-  if (chapters.length === 0 || totalTextChars < 1000) {
+  if (chapters.length === 0) {
+    // Fallback: qualquer HTML do arquivo, fora do spine.
+    const htmlFiles = Object.values(zip.files)
+      .filter((f) => !f.dir && /\.x?html?$/i.test(f.name))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const f of htmlFiles) {
+      const html = await f.async("string");
+      const text = stripHtml(html);
+      if (text.length < 40) continue;
+      const heading = firstTag(html, "h1") ?? firstTag(html, "h2") ?? firstTag(html, "title");
+      chapters.push({
+        number: chapters.length + 1,
+        title: heading && heading.length <= 90 ? heading : `Capítulo ${chapters.length + 1}`,
+        text,
+      });
+      totalTextChars += text.length;
+    }
+  }
+  if (chapters.length === 0 || totalTextChars < 200) {
     // Mangá/manhwa/manhua: páginas em imagem, sem tradução.
     const pages: string[] = [];
     for (const id of spineIds) {
