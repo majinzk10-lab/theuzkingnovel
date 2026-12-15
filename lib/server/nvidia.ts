@@ -256,8 +256,14 @@ export async function generateImage(
                   json.data?.[0]?.b64_json ??
                   json.data?.[0]?.base64 ??
                   json.image;
-                if (base64) return { base64, model };
-                errors.push(`${model}: fila terminou sem imagem`);
+                if (base64 && Buffer.from(base64, "base64").length >= 20_000) {
+                  return { base64, model };
+                }
+                errors.push(
+                  base64
+                    ? `${model}: imagem preta (filtro de conteúdo)`
+                    : `${model}: fila terminou sem imagem`,
+                );
                 break;
               }
               if (poll.status !== 202) {
@@ -281,8 +287,14 @@ export async function generateImage(
             json.data?.[0]?.b64_json ??
             json.data?.[0]?.base64 ??
             json.image;
-          if (base64) return { base64, model };
-          errors.push(`${model}: resposta sem imagem`);
+          if (base64 && Buffer.from(base64, "base64").length >= 20_000) {
+            return { base64, model };
+          }
+          errors.push(
+            base64
+              ? `${model}: imagem preta (filtro de conteúdo)`
+              : `${model}: resposta sem imagem`,
+          );
           break;
         }
         const detail = (await res.text().catch(() => "")).slice(0, 200);

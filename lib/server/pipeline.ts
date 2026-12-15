@@ -359,10 +359,30 @@ async function generateChapterImages(
   const supabase = getServiceSupabase();
   const { data: existing } = await supabase
     .from("chapter_images")
-    .select("id")
-    .eq("chapter_id", chapter.id)
-    .limit(1);
-  if (existing && existing.length > 0) return warnings;
+    .select("id, image_url")
+    .eq("chapter_id", chapter.id);
+  // Imagem preta (filtro do FLUX devolve um JPEG preto de ~6 KB) não
+  // conta como ilustração: apaga e gera de novo.
+  let hasValidImage = false;
+  for (const row of existing ?? []) {
+    let valid = /^https?:\/\//.test(row.image_url as string);
+    if (!valid) {
+      const { data: file } = await supabase.storage
+        .from("chapter-images")
+        .download(row.image_url as string);
+      valid = Boolean(file && file.size >= 20_000);
+    }
+    if (valid) {
+      hasValidImage = true;
+    } else {
+      await supabase.from("chapter_images").delete().eq("id", row.id);
+      await supabase.storage
+        .from("chapter-images")
+        .remove([row.image_url as string])
+        .catch(() => undefined);
+    }
+  }
+  if (hasValidImage) return warnings;
 
   for (const candidate of candidates) {
     try {
@@ -372,10 +392,22 @@ async function generateChapterImages(
       let generated = 0;
       for (const scene of scenes) {
         try {
-          const image = await nvidia.generateImage(
-            apiKey,
-            scenePrompt(scene.prompt),
-          );
+          let image: Awaited<ReturnType<typeof nvidia.generateImage>>;
+          try {
+            image = await nvidia.generateImage(apiKey, scenePrompt(scene.prompt));
+          } catch (err) {
+            // Filtro de conteúdo: tenta de novo com a cena suavizada
+            // (roupa modesta) em vez de deixar o capítulo sem imagem.
+            if (!/preta|filtro/i.test(err instanceof Error ? err.message : "")) {
+              throw err;
+            }
+            const softened =
+              scene.prompt.replace(
+                /\b(lingerie|underwear|bikini|swimsuit|nude|naked|sexy|seductive|revealing|cleavage)\b/gi,
+                "elegant outfit",
+              ) + ", fully clothed, modest outfit, safe for work, wholesome";
+            image = await nvidia.generateImage(apiKey, scenePrompt(softened));
+          }
           const path = await uploadImage(
             "chapter-images",
             `${novel.owner_id}/${novel.id}/${chapter.id}/${scene.paragraphIndex}.jpg`,
