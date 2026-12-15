@@ -186,3 +186,54 @@ export async function parseEpub(file: File): Promise<EpubImportResult> {
 
   return { title, author, synopsis, language, coverDataUrl, chapters };
 }
+
+/** CBZ/ZIP por capítulo (mangá/manhwa/manhua): cada arquivo vira um capítulo. */
+export async function parseCbzFiles(files: File[]): Promise<EpubImportResult> {
+  const sorted = [...files].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { numeric: true }),
+  );
+  const chapters: EpubChapter[] = [];
+  let coverDataUrl: string | undefined;
+  for (const file of sorted) {
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const entries = Object.values(zip.files)
+      .filter(
+        (f) =>
+          !f.dir &&
+          /\.(jpe?g|png|webp|gif|avif)$/i.test(f.name) &&
+          !f.name.includes("__MACOSX"),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (entries.length === 0) continue;
+    const pages: string[] = [];
+    for (const entry of entries) {
+      const ext = entry.name.split(".").pop()!.toLowerCase();
+      const type =
+        ext === "jpg" || ext === "jpeg"
+          ? "image/jpeg"
+          : ext === "png"
+            ? "image/png"
+            : ext === "webp"
+              ? "image/webp"
+              : ext === "gif"
+                ? "image/gif"
+                : "image/avif";
+      pages.push(`data:${type};base64,${await entry.async("base64")}`);
+    }
+    coverDataUrl ??= pages[0];
+    const numberMatch = file.name.match(/(\d+(?:\.\d+)?)/);
+    const base = file.name.replace(/\.(cbz|zip)$/i, "");
+    chapters.push({
+      number: chapters.length + 1,
+      title: numberMatch ? `${numberMatch[1]} - ${base}` : base,
+      text: "",
+      images: pages,
+    });
+  }
+  if (chapters.length === 0) {
+    throw new Error("Não encontrei páginas de imagem nesses arquivos CBZ/ZIP.");
+  }
+  const firstName = sorted[0].name.replace(/\.(cbz|zip)$/i, "");
+  const titleGuess = firstName.replace(/[\s_-]*\d+(?:\.\d+)?\s*$/, "").trim();
+  return { title: titleGuess || undefined, coverDataUrl, chapters };
+}

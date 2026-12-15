@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { parseEpub, type EpubImportResult } from "@/lib/epub";
+import { parseCbzFiles, parseEpub, type EpubImportResult } from "@/lib/epub";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { GENRES } from "@/lib/types";
 import { Upload } from "lucide-react";
@@ -13,7 +13,7 @@ interface Parsed {
   synopsis?: string;
   language?: string;
   coverDataUrl?: string;
-  chapters: { number: number; title: string; text: string }[];
+  chapters: { number: number; title: string; text: string; images?: string[] }[];
   format: "epub";
 }
 
@@ -30,10 +30,20 @@ export function AddNovelForm() {
   const [rightsType, setRightsType] = useState("");
   const [rightsDeclaration, setRightsDeclaration] = useState("");
   const [busy, setBusy] = useState(false);
-  async function onFile(file: File) {
+  async function onFiles(files: File[]) {
     setBusy(true);
     try {
-      if (/\.epub$/i.test(file.name)) {
+      if (files.some((f) => /\.(cbz|zip)$/i.test(f.name))) {
+        const result = await parseCbzFiles(files);
+        setParsed({ ...result, format: "epub" });
+        setTitle(result.title ?? "");
+        if (workType === "Novel") setWorkType("Manhwa");
+        toast(
+          `CBZ lido: ${result.chapters.length} capítulo(s), ${result.chapters.reduce((a, c) => a + (c.images?.length ?? 0), 0)} página(s).`,
+          "success",
+        );
+      } else if (/\.epub$/i.test(files[0].name)) {
+        const file = files[0];
         const result: EpubImportResult = await parseEpub(file);
         setParsed({ ...result, format: "epub" });
         setTitle(result.title ?? "");
@@ -41,7 +51,7 @@ export function AddNovelForm() {
         setSynopsis(result.synopsis ?? "");
         toast(`EPUB lido: ${result.chapters.length} capítulo(s) em texto.`, "success");
       } else {
-        throw new Error("Envie um arquivo .epub de novel em texto.");
+        throw new Error("Envie um EPUB ou arquivos CBZ/ZIP por capítulo.");
       }
     } catch (err) {
       toast(err instanceof Error ? err.message : "Falha ao ler o arquivo.", "error");
@@ -116,22 +126,23 @@ export function AddNovelForm() {
   return (
     <form onSubmit={submit} className="space-y-5">
       <div className="rounded-2xl border border-dashed border-line bg-surface p-5 text-center">
-        <p className="section-title">Só novels em texto</p>
+        <p className="section-title">Novel, mangá, manhwa e manhua</p>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Envie um EPUB: novel em texto para traduzir, ou mangá/manhwa/
-          manhua em páginas de imagem para ler direto.
+          Envie um EPUB (novel em texto para traduzir, ou mangá/manhwa/
+          manhua em imagens) ou vários CBZ/ZIP, um por capítulo.
         </p>
 
         <label className="btn-primary mt-4 cursor-pointer">
           <Upload className="h-4 w-4" aria-hidden />
-          {busy ? "Lendo arquivo…" : "Escolher EPUB"}
+          {busy ? "Lendo arquivo…" : "Escolher EPUB ou CBZ"}
           <input
             type="file"
-            accept=".epub,application/epub+zip"
+            accept=".epub,.cbz,.zip,application/epub+zip,application/zip"
+            multiple
             className="hidden"
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onFile(file);
+              const files = [...(e.target.files ?? [])];
+              if (files.length > 0) onFiles(files);
             }}
           />
         </label>
