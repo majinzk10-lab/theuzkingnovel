@@ -430,6 +430,58 @@ export function TranslationPanel() {
           criptografadas, aparecem só mascaradas e nunca são usadas sem seu
           consentimento. Não compartilhe suas chaves em chats.
         </p>
+        <details className="mt-4 rounded-xl border border-line bg-surface2 p-4">
+          <summary className="cursor-pointer text-sm font-bold">
+            Como gerar sua chave gratuita (NVIDIA e Gemini)
+          </summary>
+          <div className="mt-3 grid gap-4 text-sm leading-relaxed text-dim lg:grid-cols-2">
+            <div>
+              <p className="font-bold text-ink">Chave NVIDIA (traduz os capítulos)</p>
+              <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+                <li>
+                  Abra{" "}
+                  <a
+                    href="https://build.nvidia.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    build.nvidia.com
+                  </a>{" "}
+                  e entre ou crie sua conta NVIDIA (grátis).
+                </li>
+                <li>Escolha qualquer modelo e toque em “Get API Key”.</li>
+                <li>Toque em “Generate Key” e copie a chave que começa com nvapi-.</li>
+                <li>Volte aqui, cole a chave no campo NVIDIA e salve.</li>
+                <li>Pode gerar várias chaves e cadastrar todas: elas revezam sozinhas.</li>
+              </ol>
+            </div>
+            <div>
+              <p className="font-bold text-ink">Chave Gemini (capa e sinopse, opcional)</p>
+              <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+                <li>
+                  Abra{" "}
+                  <a
+                    href="https://aistudio.google.com/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    aistudio.google.com/apikey
+                  </a>{" "}
+                  e entre com sua conta Google.
+                </li>
+                <li>Toque em “Create API key” (Criar chave de API).</li>
+                <li>Copie a chave gerada.</li>
+                <li>Volte aqui, cole a chave no campo Gemini e salve.</li>
+              </ol>
+            </div>
+          </div>
+          <p className="mt-3 text-xs">
+            As chaves são gratuitas nos planos iniciais dos dois sites e ficam
+            só suas: nunca cole sua chave em chats ou para outras pessoas.
+          </p>
+        </details>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <CredentialForm provider="nvidia" status={statuses.nvidia} keys={keys.filter((k) => k.provider === "nvidia")} onChanged={load} />
           <CredentialForm provider="gemini" status={statuses.gemini} keys={keys.filter((k) => k.provider === "gemini")} onChanged={load} />
