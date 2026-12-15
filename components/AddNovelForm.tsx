@@ -75,6 +75,8 @@ export function AddNovelForm() {
   const [rightsType, setRightsType] = useState("");
   const [rightsDeclaration, setRightsDeclaration] = useState("");
   const [busy, setBusy] = useState(false);
+  const [coverMode, setCoverMode] = useState<"arquivo" | "manual" | "ia">("arquivo");
+  const [manualCover, setManualCover] = useState<string | undefined>(undefined);
   async function onFiles(files: File[]) {
     setBusy(true);
     try {
@@ -190,6 +192,13 @@ export function AddNovelForm() {
           rightsDeclaration,
           sourceFormat: parsed.format,
           chapters: chaptersToSend,
+          coverDataUrl:
+            coverMode === "manual"
+              ? manualCover
+              : coverMode === "arquivo"
+                ? parsed.coverDataUrl
+                : undefined,
+          aiCover: coverMode === "ia",
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -288,6 +297,61 @@ export function AddNovelForm() {
         rows={4}
         className={inputClass}
       />
+
+      <fieldset>
+        <legend className="section-title mb-2.5">Capa da obra</legend>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ["arquivo", "Do arquivo"],
+              ["manual", "Enviar imagem"],
+              ["ia", "Gerar com IA (Gemini)"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              type="button"
+              key={value}
+              onClick={() => setCoverMode(value)}
+              className={`chip ${coverMode === value ? "chip-active" : ""}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {coverMode === "manual" && (
+          <label className="btn-ghost mt-3 cursor-pointer">
+            <Upload className="h-4 w-4" aria-hidden />
+            {manualCover ? "Trocar imagem da capa" : "Escolher imagem da capa"}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => setManualCover(String(reader.result));
+                reader.readAsDataURL(file);
+              }}
+            />
+          </label>
+        )}
+        {coverMode === "ia" && (
+          <p className="mt-2 text-xs text-dim">
+            A capa é gerada com o nome da obra usando sua chave Gemini
+            (cadastre em Tradução). Sem chave, a obra fica sem capa por enquanto.
+          </p>
+        )}
+        {(coverMode === "manual" ? manualCover : parsed?.coverDataUrl) &&
+          coverMode !== "ia" && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={coverMode === "manual" ? manualCover : parsed?.coverDataUrl}
+              alt="Prévia da capa"
+              className="mt-3 h-40 rounded-xl object-cover"
+            />
+          )}
+      </fieldset>
 
       <fieldset>
         <legend className="section-title mb-2.5">Categorias</legend>

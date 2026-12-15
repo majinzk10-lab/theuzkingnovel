@@ -28,6 +28,8 @@ export async function POST(req: Request) {
     rightsDeclaration?: string;
     sourceFormat?: string;
     chapters?: ImportChapter[];
+    coverDataUrl?: string;
+    aiCover?: boolean;
   };
 
   if (!body.title?.trim()) {
@@ -190,6 +192,35 @@ export async function POST(req: Request) {
         .from("chapters")
         .update({ is_translated: true })
         .eq("id", chapterId);
+    }
+  }
+
+  // Capa: do arquivo ou manual (data URL) sobe para o bucket público.
+  if (body.coverDataUrl) {
+    const match = body.coverDataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+    if (match) {
+      const ext = match[1].split("/")[1].replace("jpeg", "jpg");
+      const path = `${novel.id}/cover.${ext}`;
+      const { error: coverError } = await supabase.storage
+        .from("covers")
+        .upload(path, Buffer.from(match[2], "base64"), {
+          contentType: match[1],
+          upsert: true,
+        });
+      if (!coverError) {
+        const { data: pub } = supabase.storage.from("covers").getPublicUrl(path);
+        await supabase
+          .from("novels")
+          .update({ cover_url: pub.publicUrl })
+          .eq("id", novel.id);
+      }
+    }
+  } else if (body.aiCover) {
+    try {
+      const { generateCoverIfMissing } = await import("@/lib/server/pipeline");
+      await generateCoverIfMissing(user.id, novel.id, "gemini");
+    } catch {
+      // Sem chave Gemini a obra fica sem capa; não falha a importação.
     }
   }
 
