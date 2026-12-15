@@ -59,18 +59,16 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     .maybeSingle();
   if (jobError || !job) throw new Error(`Job ${jobId} não encontrado.`);
   const j = job as JobRow;
-  // Jobs antigos (antes do Gemini) não têm provider: são NVIDIA.
-  // Capítulos são sempre NVIDIA (Gemini só capa/sinopse).
+  // Capítulos são sempre traduzidos com NVIDIA (Ultra, com reserva
+  // rápida Lightning). O Gemini só ajuda na sinopse automática, e a
+  // capa é só NVIDIA — sem imagens dentro dos capítulos.
   const provider: Provider = "nvidia";
-  // Imagens: provedor separado (ex.: traduz Gemini + ilustra FLUX/NVIDIA).
-  // Job antigo sem image_provider: FLUX/NVIDIA, como sempre foi.
+  // image_provider fica só por compatibilidade com jobs antigos e
+  // para o registro de contribuição; nenhuma imagem é gerada aqui.
   const imageProvider: Provider = isProvider(j.image_provider)
     ? j.image_provider
     : "nvidia";
-  const client = PROVIDER_CLIENTS[provider];
-  const imageClient = PROVIDER_CLIENTS[imageProvider];
   const label = PROVIDER_LABEL[provider];
-  const imageLabel = PROVIDER_LABEL[imageProvider];
   if (j.status === "completed" || j.status === "published") return;
 
   await supabase
@@ -141,7 +139,10 @@ export async function processTranslationJob(jobId: string): Promise<void> {
 
     // Traduz com a chave de quem pediu; se a NVIDIA limitar (429/502),
     // reveza para a próxima chave do pool em vez de falhar o capítulo.
+    // Dentro de cada chave, o modelo principal (Ultra) tem reserva
+    // rápida (Lightning) automática — ver translateChapterDetailed.
     let translatedText = "";
+    let translationModel = nvidia.TRANSLATION_MODEL;
     let usedCredential: (typeof candidates)[number] | null = null;
     let lastError: unknown = null;
     for (const candidate of candidates) {
@@ -158,7 +159,15 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       }
       try {
         const apiKey = decryptSecret(candidate.encrypted_key as string);
-        translatedText = await client.translateChapter(apiKey, originalText, glossary);
+        const result = await nvidia.translateChapterDetailed(
+          apiKey,
+          originalText,
+          glossary,
+        );
+        translatedText = result.text;
+        translationModel = result.usedFallback
+          ? `${result.model} (reserva rápida)`
+          : result.model;
         usedCredential = candidate;
         break;
       } catch (err) {
@@ -184,7 +193,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
         is_translated: true,
         language_status: "published",
         translated_by: usedCredential.user_id,
-        translated_with: `NVIDIA ${nvidia.TRANSLATION_MODEL}`,
+        translated_with: `NVIDIA ${translationModel}`,
         published_at: chapter.published_at ?? new Date().toISOString(),
       })
       .eq("id", j.chapter_id);
