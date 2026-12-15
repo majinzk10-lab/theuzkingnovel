@@ -116,7 +116,7 @@ export async function translateChapterWith(
     : "";
 
   const chunks = chunkParagraphs(paragraphs);
-  const translatedChunks = await mapLimit(chunks, 3, async (chunk) => {
+  const translatedChunks = await mapLimit(chunks, 1, async (chunk) => {
     const out = await chat([
       { role: "system", content: TRANSLATE_SYSTEM + glossaryText },
       { role: "user", content: chunk.join("\n\n") },
@@ -124,7 +124,7 @@ export async function translateChapterWith(
     const parts = out.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
     // Se o modelo juntou/dividiu parágrafos, retraduz um a um para alinhar.
     if (parts.length !== chunk.length) {
-      return mapLimit(chunk, 3, (p) => translateParagraphWith(chat, p, glossary));
+      return mapLimit(chunk, 1, (p) => translateParagraphWith(chat, p, glossary));
     }
     return parts;
   });
@@ -136,7 +136,7 @@ export async function translateChapterWith(
       .map((p, i) => (isPortugueseParagraph(p) ? -1 : i))
       .filter((i) => i >= 0);
     if (badIndexes.length === 0) break;
-    const fixed = await mapLimit(badIndexes, 3, async (i) => {
+    const fixed = await mapLimit(badIndexes, 1, async (i) => {
       // Retraduz a partir do original quando alinhado; senão, do trecho atual.
       const source = paragraphs[i] ?? result[i];
       return translateParagraphWith(chat, source, glossary);
@@ -183,7 +183,7 @@ export async function repairNonPortugueseParagraphsWith(
     .map((p, i) => (isPortugueseParagraph(p) ? -1 : i))
     .filter((i) => i >= 0);
   if (bad.length === 0) return { text: currentText, repaired: 0 };
-  const fixed = await mapLimit(bad, 3, (i) =>
+  const fixed = await mapLimit(bad, 1, (i) =>
     translateParagraphWith(chat, paragraphs[i], glossary),
   );
   bad.forEach((idx, k) => {
