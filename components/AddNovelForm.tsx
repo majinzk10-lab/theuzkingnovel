@@ -17,7 +17,52 @@ interface Parsed {
   format: "epub";
 }
 
-/** Adicionar novel via EPUB de texto, com prévia e declaração de direitos. */
+
+const TAG_KEYWORDS: [string, string[]][] = [
+  ["Ação", ["action", "ação", "battle", "luta", "war", "guerra"]],
+  ["Aventura", ["adventure", "aventura", "journey", "quest"]],
+  ["Comédia", ["comedy", "comédia", "funny", "humor"]],
+  ["Drama", ["drama", "tragedy", "tragédia"]],
+  ["Fantasia", ["fantasy", "fantasia", "magic", "magia", "dragon", "dragão", "elf", "demon", "demônio"]],
+  ["Ficção científica", ["sci-fi", "science fiction", "ficção científica", "space", "espaço", "robot", "robô", "cyberpunk"]],
+  ["Horror", ["horror", "terror", "zombie", "zumbi", "ghost", "fantasma"]],
+  ["Mistério", ["mystery", "mistério", "detective", "detetive"]],
+  ["Romance", ["romance", "love", "amor", "harem"]],
+  ["Slice of Life", ["slice of life", "daily life", "vida cotidiana"]],
+  ["Sobrenatural", ["supernatural", "sobrenatural", "vampire", "vampiro", "werewolf"]],
+  ["Wuxia", ["wuxia", "martial arts", "artes marciais"]],
+  ["Xianxia", ["xianxia", "immortal", "imortal", "cultivation", "cultivo"]],
+  ["Xuanhuan", ["xuanhuan"]],
+  ["Reencarnação", ["reincarnation", "reencarnação", "regressor", "regression", "second life"]],
+  ["Sistema", ["system", "sistema", "level up", "player", "jogador"]],
+  ["Cultivo", ["cultivation", "cultivo", "dao", "sect", "seita"]],
+];
+
+/** Detecta tipo, tags e +18 pelo nome/sinopse/capítulos do arquivo. */
+function autoDetect(result: EpubImportResult, fallbackType: string) {
+  const haystack = [
+    result.title ?? "",
+    result.synopsis ?? "",
+    ...result.chapters.slice(0, 5).map((c) => c.title),
+  ]
+    .join(" ")
+    .toLowerCase();
+  let type = fallbackType;
+  if (/manhwa/.test(haystack)) type = "Manhwa";
+  else if (/manhua/.test(haystack)) type = "Manhua";
+  else if (/mang[áa]/.test(haystack)) type = "Mangá";
+  else if (result.chapters.some((c) => c.images && c.images.length > 0) && fallbackType === "Novel")
+    type = "Manhwa";
+  const tags = TAG_KEYWORDS.filter(([, words]) =>
+    words.some((w) => haystack.includes(w)),
+  ).map(([tag]) => tag);
+  const adult =
+    /\+18|adult|adulto|hentai|erotic|erótico|nsfw/.test(haystack);
+  if (adult && !tags.includes("+18")) tags.push("+18");
+  return { type, tags, adult };
+}
+
+/** Adicionar obra via EPUB/CBZ, com detecção automática e direitos. */
 export function AddNovelForm() {
   const toast = useToast();
   const [parsed, setParsed] = useState<Parsed | null>(null);
@@ -37,7 +82,11 @@ export function AddNovelForm() {
         const result = await parseCbzFiles(files);
         setParsed({ ...result, format: "epub" });
         setTitle(result.title ?? "");
-        if (workType === "Novel") setWorkType("Manhwa");
+        setSynopsis(result.synopsis ?? "");
+        const detected = autoDetect(result, workType);
+        setWorkType(detected.type);
+        setGenres(detected.tags);
+        setIsAdult(detected.adult);
         toast(
           `CBZ lido: ${result.chapters.length} capítulo(s), ${result.chapters.reduce((a, c) => a + (c.images?.length ?? 0), 0)} página(s).`,
           "success",
@@ -49,6 +98,10 @@ export function AddNovelForm() {
         setTitle(result.title ?? "");
         setAuthor(result.author ?? "");
         setSynopsis(result.synopsis ?? "");
+        const detected = autoDetect(result, workType);
+        setWorkType(detected.type);
+        setGenres(detected.tags);
+        setIsAdult(detected.adult);
         toast(`EPUB lido: ${result.chapters.length} capítulo(s) em texto.`, "success");
       } else {
         throw new Error("Envie um EPUB ou arquivos CBZ/ZIP por capítulo.");
