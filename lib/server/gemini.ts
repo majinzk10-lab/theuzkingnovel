@@ -170,6 +170,31 @@ function chatFn(apiKey: string, models: string[] = GEMINI_TRANSLATION_MODELS): C
         }
         return text;
       }
+      // Se a API rejeitar a thinkingConfig neste modelo, tenta de novo
+      // sem ela em vez de matar a pista Gemma inteira.
+      if (
+        status === 400 &&
+        generationConfig.thinkingConfig &&
+        /thinking/i.test(json.error?.message ?? raw)
+      ) {
+        delete generationConfig.thinkingConfig;
+        try {
+          const retry = await generateContent(apiKey, model, body);
+          if (retry.status >= 200 && retry.status < 300) {
+            const text = (retry.json.candidates?.[0]?.content?.parts ?? [])
+              .filter((p) => !p.thought)
+              .map((p) => p.text ?? "")
+              .join("")
+              .trim();
+            if (text) return text;
+          }
+          errors.push(`${model}: HTTP ${retry.status} (sem thinkingConfig)`);
+          continue;
+        } catch (err) {
+          errors.push(`${model}: ${err instanceof Error ? err.message : "erro de rede"}`);
+          continue;
+        }
+      }
       // 404 = modelo não existe para a conta: tenta o próximo da lista.
       if (status === 404) {
         errors.push(`${model}: HTTP 404`);
