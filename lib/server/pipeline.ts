@@ -183,7 +183,20 @@ export async function processTranslationJob(jobId: string): Promise<void> {
 
     const warnings: string[] = [];
 
-    // 3) Publica o capítulo (texto intacto pela etapa de imagem).
+    // Nome do capítulo vindo do texto: "Capítulo 29. Pedido de
+    // Exploração (5)" vira o título, em vez de só o número.
+    const titleMatch = translatedText
+      .split(/\n{2,}/)
+      .slice(0, 4)
+      .join("\n")
+      .match(
+        /(?:cap[ií]tulo|chapter)\s*\d+\s*[.\-–—:]\s*([^\n]{2,80})/i,
+      );
+    const chapterTitle = titleMatch
+      ? `${chapter.number} - ${titleMatch[1].trim()}`
+      : undefined;
+
+    // 3) Publica o capítulo.
     const now = new Date().toISOString();
     const { error: updateError } = await supabase
       .from("chapters")
@@ -195,6 +208,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
         translated_with: provider,
         char_count: translatedText.length,
         published_at: chapter.published_at ?? now,
+        ...(chapterTitle ? { title: chapterTitle } : {}),
       })
       .eq("id", j.chapter_id);
     if (updateError) throw new Error(updateError.message);
