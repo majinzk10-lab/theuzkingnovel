@@ -104,10 +104,27 @@ export async function POST(req: Request) {
   // apertar "traduzir" outra vez só informa, sem erro de duplicidade.
   const { data: activeJobs } = await supabase
     .from("translation_jobs")
-    .select("chapter_id")
+    .select("id, chapter_id")
     .eq("novel_id", body.novelId)
     .in("status", ["queued", "processing"]);
   const activeChapterIds = new Set((activeJobs ?? []).map((j) => j.chapter_id));
+
+  // Retraduzir e ilustrar furam a fila: são pedidos pontuais de correção,
+  // não podem esperar atrás de dezenas de capítulos pendentes. Se o job
+  // já está na fila, a prioridade dele sobe na hora.
+  const jobPriority = body.retranslate ? 10 : body.illustrate ? 5 : 0;
+  if (jobPriority > 0) {
+    const bumpIds = (activeJobs ?? [])
+      .filter((j) => wanted.some((c) => c.id === j.chapter_id))
+      .map((j) => j.id);
+    if (bumpIds.length > 0) {
+      await supabase
+        .from("translation_jobs")
+        .update({ priority: jobPriority })
+        .in("id", bumpIds)
+        .eq("status", "queued");
+    }
+  }
   const targets = wanted.filter((c) => !activeChapterIds.has(c.id));
   const alreadyQueued = wanted.length - targets.length;
   if (targets.length === 0) {
@@ -131,6 +148,7 @@ export async function POST(req: Request) {
     provider,
     image_provider: imageProvider,
     retranslate: Boolean(body.retranslate && c.is_translated),
+    priority: body.retranslate && c.is_translated ? 10 : body.illustrate ? 5 : 0,
   }));
   const { data: jobs, error: insertError } = await supabase
     .from("translation_jobs")
