@@ -81,27 +81,53 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     .eq("id", jobId);
 
   try {
-    const [{ data: chapter }, { data: novel }, { data: credentialRows }] =
-      await Promise.all([
-        supabase.from("chapters").select("*").eq("id", j.chapter_id).maybeSingle(),
-        supabase.from("novels").select("*").eq("id", j.novel_id).maybeSingle(),
-        // Pool de doação: todas as chaves NVIDIA consentidas e ativas.
-        // A de quem pediu vem primeiro; depois a menos usada recentemente.
-        supabase
-          .from("api_credentials")
-          .select("*")
-          .eq("provider", "nvidia")
-          .eq("consent", true)
-          .is("revoked_at", null)
-          .order("last_used_at", { ascending: true, nullsFirst: true }),
-      ]);
+    const [
+      { data: chapter },
+      { data: novel },
+      { data: credentialRows },
+      { data: geminiRows },
+    ] = await Promise.all([
+      supabase.from("chapters").select("*").eq("id", j.chapter_id).maybeSingle(),
+      supabase.from("novels").select("*").eq("id", j.novel_id).maybeSingle(),
+      // Pool de doação: todas as chaves NVIDIA consentidas e ativas.
+      // A de quem pediu vem primeiro; depois a menos usada recentemente.
+      supabase
+        .from("api_credentials")
+        .select("*")
+        .eq("provider", "nvidia")
+        .eq("consent", true)
+        .is("revoked_at", null)
+        .order("last_used_at", { ascending: true, nullsFirst: true }),
+      // Pista extra gratuita: Gemma 4 26B A4B via Gemini API, com as
+      // chaves Gemini consentidas (de quem pediu primeiro, depois doadas).
+      supabase
+        .from("api_credentials")
+        .select("*")
+        .eq("provider", "gemini")
+        .eq("consent", true)
+        .is("revoked_at", null)
+        .order("last_used_at", { ascending: true, nullsFirst: true }),
+    ]);
     const pool = credentialRows ?? [];
     // Ordem: chaves de quem pediu primeiro, depois as doadas (donate).
     const candidates = [
       ...pool.filter((c) => c.user_id === j.user_id),
       ...pool.filter((c) => c.user_id !== j.user_id && c.donate !== false),
     ];
-    let credential = candidates[0];
+    const geminiPool = geminiRows ?? [];
+    const geminiCandidates = [
+      ...geminiPool.filter((c) => c.user_id === j.user_id),
+      ...geminiPool.filter((c) => c.user_id !== j.user_id && c.donate !== false),
+    ];
+    // Pistas intercaladas: NVIDIA, Gemma, NVIDIA, Gemma… Quando a NVIDIA
+    // limita, o Gemma assume o capítulo em vez de ele esperar o 429 passar.
+    type Lane = { kind: "nvidia" | "gemma"; cred: (typeof candidates)[number] };
+    const lanes: Lane[] = [];
+    for (let i = 0; i < Math.max(candidates.length, geminiCandidates.length); i++) {
+      if (candidates[i]) lanes.push({ kind: "nvidia", cred: candidates[i] });
+      if (geminiCandidates[i]) lanes.push({ kind: "gemma", cred: geminiCandidates[i] });
+    }
+    let credential = lanes[0]?.cred;
     const imageCredential = (credentialRows ?? []).find(
       (c) => c.provider === imageProvider,
     );
@@ -110,7 +136,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     if (!novel) throw new Error("Obra não encontrada.");
     if (!credential) {
       throw new Error(
-        `Nenhuma chave ${label} disponível: cadastre a sua em Tradução ou aguarde um doador.`,
+        "Nenhuma chave disponível: cadastre sua chave NVIDIA ou Gemini (Gemma 4 grátis) em Tradução, ou aguarde um doador.",
       );
     }
     if (!credential.consent) {
@@ -153,15 +179,18 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       );
     }
 
-    // Traduz com a chave de quem pediu; se a NVIDIA limitar (429/502),
-    // reveza para a próxima chave do pool em vez de falhar o capítulo.
-    // Dentro de cada chave, o modelo principal (Ultra) tem reserva
-    // rápida (Lightning) automática — ver translateChapterDetailed.
+    // Traduz reveando pistas: NVIDIA (Ultra, com reserva Lightning) e
+    // Gemma 4 grátis intercalados. Qualquer falha numa pista (limite,
+    // chave, modelo) passa para a próxima em vez de falhar o capítulo;
+    // a validação pt-BR e a trava anti-contaminação valem para todas.
     let translatedText = "";
     let translationModel = nvidia.TRANSLATION_MODEL;
     let usedCredential: (typeof candidates)[number] | null = null;
+    let usedProvider: Provider = "nvidia";
     let lastError: unknown = null;
-    for (const candidate of candidates) {
+    for (const lane of lanes) {
+      const candidate = lane.cred;
+      const laneProvider: Provider = lane.kind === "gemma" ? "gemini" : "nvidia";
       if (candidate.daily_limit && candidate.daily_limit > 0) {
         const since = new Date();
         since.setHours(0, 0, 0, 0);
@@ -169,34 +198,46 @@ export async function processTranslationJob(jobId: string): Promise<void> {
           .from("contributions")
           .select("id", { count: "exact", head: true })
           .eq("user_id", candidate.user_id)
-          .eq("provider", provider)
+          .eq("provider", laneProvider)
           .gte("created_at", since.toISOString());
         if ((count ?? 0) >= candidate.daily_limit) continue;
       }
       try {
         const apiKey = decryptSecret(candidate.encrypted_key as string);
-        const result = await nvidia.translateChapterDetailed(
-          apiKey,
-          originalText,
-          glossary,
-        );
-        translatedText = result.text;
-        translationModel = result.usedFallback
-          ? `${result.model} (reserva rápida)`
-          : result.model;
+        if (lane.kind === "gemma") {
+          translatedText = await gemini.translateChapterGemma(
+            apiKey,
+            originalText,
+            glossary,
+          );
+          translationModel = `Gemma 4 26B A4B (Gemini API)`;
+        } else {
+          const result = await nvidia.translateChapterDetailed(
+            apiKey,
+            originalText,
+            glossary,
+          );
+          translatedText = result.text;
+          translationModel = result.usedFallback
+            ? `${result.model} (reserva rápida)`
+            : result.model;
+        }
         usedCredential = candidate;
+        usedProvider = laneProvider;
         break;
       } catch (err) {
         lastError = err;
-        if (err instanceof RateLimitError) continue;
-        throw err;
+        console.log(
+          `[pipeline] pista ${lane.kind} falhou (${err instanceof Error ? err.message.slice(0, 140) : "erro"}); tentando a próxima.`,
+        );
+        continue;
       }
     }
     if (!usedCredential) {
       throw (
         lastError ??
         new RateLimitError(
-          "Nenhuma chave NVIDIA disponível agora (limite diário ou limite da NVIDIA). O capítulo volta para a fila.",
+          "Nenhuma chave disponível agora (limite diário ou limite dos provedores). O capítulo volta para a fila.",
         )
       );
     }
@@ -209,7 +250,8 @@ export async function processTranslationJob(jobId: string): Promise<void> {
         is_translated: true,
         language_status: "published",
         translated_by: usedCredential.user_id,
-        translated_with: `NVIDIA ${translationModel}`,
+        translated_with:
+          usedProvider === "gemini" ? translationModel : `NVIDIA ${translationModel}`,
         published_at: chapter.published_at ?? new Date().toISOString(),
       })
       .eq("id", j.chapter_id);
@@ -227,8 +269,13 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     if (j.retranslate) {
       await supabase.from("chapter_images").delete().eq("chapter_id", j.chapter_id);
     }
+    // Imagens são sempre NVIDIA (FLUX): só chaves NVIDIA entram aqui,
+    // com a que traduziu na frente quando foi uma delas.
     const imageWarnings = await generateChapterImages(
-      [usedCredential, ...candidates.filter((c) => c.id !== usedCredential.id)],
+      [
+        ...candidates.filter((c) => c.id === usedCredential.id),
+        ...candidates.filter((c) => c.id !== usedCredential.id),
+      ],
       novel,
       chapter,
       translatedText,
@@ -244,7 +291,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
         chars_count: translatedText.length,
         novel_id: j.novel_id,
         chapter_id: j.chapter_id,
-        provider,
+        provider: usedProvider,
         image_provider: imageProvider,
       });
     }

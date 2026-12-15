@@ -190,6 +190,8 @@ export function NovelActions({
 
   const readChapter = continueChapter ?? firstChapter;
   const hasNvidiaKey = configuredProviders.includes("nvidia");
+  const hasTranslationKey =
+    hasNvidiaKey || configuredProviders.includes("gemini");
   const pendingCount = Math.max(0, totalChapters - translatedCount);
 
   return (
@@ -240,14 +242,14 @@ export function NovelActions({
           {totalChapters > 0
             ? `${translatedCount} de ${totalChapters} capítulo(s) traduzidos para português. `
             : ""}
-          A tradução usa a sua chave NVIDIA, fica salva no site e aparece
-          para todo mundo — com até 2 imagens das cenas em cada capítulo.
-          Aperte uma vez e pode navegar enquanto traduz.
+          A tradução usa suas chaves (NVIDIA e Gemma 4 grátis), fica salva
+          no site e aparece para todo mundo — com até 2 imagens das cenas
+          em cada capítulo. Aperte uma vez e pode navegar enquanto traduz.
         </p>
         {pendingCount > 0 ? (
           <button
             onClick={translateAll}
-            disabled={translating || !hasNvidiaKey}
+            disabled={translating || !hasTranslationKey}
             className="btn-primary mt-3 px-5"
           >
             <Languages className="h-4 w-4" aria-hidden />
@@ -274,9 +276,9 @@ export function NovelActions({
               : "Ilustrar capítulos traduzidos (gerar imagens)"}
           </button>
         )}
-        {!hasNvidiaKey && pendingCount > 0 && (
+        {!hasTranslationKey && pendingCount > 0 && (
           <p className="mt-2 text-sm text-amber-300">
-            Cadastre sua chave NVIDIA em{" "}
+            Cadastre sua chave NVIDIA ou Gemini em{" "}
             <Link href="/traducao" className="font-semibold underline">
               Tradução (menu ⋮)
             </Link>{" "}

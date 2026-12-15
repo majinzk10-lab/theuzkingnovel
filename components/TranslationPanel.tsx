@@ -43,7 +43,7 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
   gemini: {
     placeholder: "Cole sua chave da API do Gemini (AIza…)",
     detail:
-      "Opcional: hoje capítulos e capas usam a NVIDIA. A chave Gemini fica guardada como reserva.",
+      "Opcional: com a chave Gemini, o Gemma 4 grátis vira pista extra de tradução e acelera a fila. Capas e imagens usam a NVIDIA.",
   },
 };
 
@@ -477,7 +477,7 @@ export function TranslationPanel() {
               </ol>
             </div>
             <div>
-              <p className="font-bold text-ink">Chave Gemini (opcional, reserva)</p>
+              <p className="font-bold text-ink">Chave Gemini (Gemma 4 grátis, pista extra)</p>
               <ol className="mt-2 list-decimal space-y-1.5 pl-5">
                 <li>
                   Abra{" "}

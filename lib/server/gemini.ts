@@ -37,6 +37,10 @@ export const GEMINI_TRANSLATION_MODELS: string[] = [
   "gemini-2.5-flash",
 ].filter((m, i, arr) => arr.indexOf(m) === i);
 
+/** Pista extra gratuita: Gemma 4 26B A4B na Gemini API (free tier). */
+export const GEMMA_TRANSLATION_MODEL =
+  process.env.GEMMA_TRANSLATION_MODEL ?? "gemma-4-26b-a4b-it";
+
 export const GEMINI_IMAGE_MODELS: string[] = [
   process.env.GEMINI_IMAGE_MODEL ?? "gemini-3.1-flash-image",
   "gemini-2.5-flash-image",
@@ -44,6 +48,8 @@ export const GEMINI_IMAGE_MODELS: string[] = [
 
 interface GeminiPart {
   text?: string;
+  /** Parte de "pensamento" do modelo: nunca entra na tradução. */
+  thought?: boolean;
   inlineData?: { data?: string; mimeType?: string };
   inline_data?: { data?: string; mime_type?: string };
 }
@@ -90,6 +96,7 @@ async function generateContent(
 ): Promise<{ status: number; json: GeminiResponse; raw: string }> {
   const res = await fetch(`${API_BASE}/${model}:generateContent`, {
     method: "POST",
+    signal: AbortSignal.timeout(120_000),
     headers: {
       "x-goog-api-key": apiKey,
       "Content-Type": "application/json",
@@ -107,7 +114,7 @@ async function generateContent(
   return { status: res.status, json, raw };
 }
 
-function chatFn(apiKey: string): ChatFn {
+function chatFn(apiKey: string, models: string[] = GEMINI_TRANSLATION_MODELS): ChatFn {
   return async (messages, opts = {}) => {
     const system = messages
       .filter((m) => m.role === "system")
@@ -127,7 +134,7 @@ function chatFn(apiKey: string): ChatFn {
     if (system) body.systemInstruction = { parts: [{ text: system }] };
 
     const errors: string[] = [];
-    for (const model of GEMINI_TRANSLATION_MODELS) {
+    for (const model of models) {
       let result: { status: number; json: GeminiResponse; raw: string };
       try {
         result = await generateContent(apiKey, model, body);
@@ -147,6 +154,7 @@ function chatFn(apiKey: string): ChatFn {
           );
         }
         const text = (candidate?.content?.parts ?? [])
+          .filter((p) => !p.thought)
           .map((p) => p.text ?? "")
           .join("")
           .trim();
@@ -175,6 +183,19 @@ export function translateParagraph(
   glossary: { term: string; translation: string }[] = [],
 ): Promise<string> {
   return translateParagraphWith(chatFn(apiKey), paragraph, glossary);
+}
+
+/** Traduz com o Gemma 4 26B A4B (pista extra gratuita da Gemini API). */
+export function translateChapterGemma(
+  apiKey: string,
+  originalText: string,
+  glossary: { term: string; translation: string }[] = [],
+): Promise<string> {
+  return translateChapterWith(
+    chatFn(apiKey, [GEMMA_TRANSLATION_MODEL]),
+    originalText,
+    glossary,
+  );
 }
 
 export function translateChapter(

@@ -41,23 +41,25 @@ export async function POST(req: Request) {
       .filter((c) => c.consent && !c.revoked_at && isProvider(c.provider))
       .map((c) => c.provider as Provider),
   );
-  if (body.provider && body.provider !== "nvidia") {
+  if (body.provider && body.provider !== "nvidia" && body.provider !== "gemini") {
     return NextResponse.json(
       {
         error:
-          "Capítulos são traduzidos com a NVIDIA (Nemotron). " +
-          "Cadastre sua chave NVIDIA na aba Tradução (menu ⋮).",
+          "Capítulos são traduzidos com a NVIDIA (Nemotron) e o Gemma 4 grátis. " +
+          "Cadastre sua chave NVIDIA ou Gemini na aba Tradução (menu ⋮).",
       },
       { status: 400 },
     );
   }
-  const provider: Provider = "nvidia";
-  if (!usable.has(provider)) {
+  // Pistas: NVIDIA (Ultra + reserva Lightning) e Gemma 4 grátis via
+  // Gemini API, intercaladas no pipeline. Basta uma das chaves.
+  const provider: Provider = usable.has("nvidia") ? "nvidia" : "gemini";
+  if (!usable.has("nvidia") && !usable.has("gemini")) {
     return NextResponse.json(
       {
         error:
-          `Cadastre sua chave ${PROVIDER_LABEL[provider]} na aba Tradução ` +
-          "(menu ⋮) e consinta com o uso antes de traduzir.",
+          "Cadastre sua chave NVIDIA ou Gemini (Gemma 4 grátis) na aba " +
+          "Tradução (menu ⋮) e consinta com o uso antes de traduzir.",
         provider,
       },
       { status: 400 },
