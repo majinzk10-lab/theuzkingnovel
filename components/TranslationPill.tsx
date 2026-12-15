@@ -13,7 +13,7 @@ interface Counts {
 
 /**
  * Aviso flutuante do espaço aprovado: pill acima da barra inferior com
- * spinner "Traduzindo em segundo plano · N prontos · M na fila".
+ * spinner "Gerando imagens em segundo plano · N prontos · M na fila".
  * Aparece quando há trabalho ativo do usuário logado, some sozinho em
  * ~7s (ou no X) e volta se os números mudarem. Sem histórico de erros.
  */
@@ -70,7 +70,7 @@ export function TranslationPill() {
       <div className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-line bg-surface2/95 py-2 pl-4 pr-2 text-[13px] font-medium text-ink shadow-2xl backdrop-blur">
         <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" aria-hidden />
         <Link href="/traducao" className="truncate">
-          Traduzindo em segundo plano · {counts.done} prontos ·{" "}
+          Gerando imagens em segundo plano · {counts.done} prontos ·{" "}
           {counts.queued + counts.processing} na fila
         </Link>
         <button

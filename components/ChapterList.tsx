@@ -48,7 +48,7 @@ export function ChapterList({
       if (!res.ok) throw new Error(json.error ?? "Falha ao enfileirar a tradução.");
       toast(
         json.queued > 0
-          ? `Capítulo ${chapter.number} na fila de tradução.`
+          ? `Capítulo ${chapter.number} na fila de imagens.`
           : json.alreadyQueued > 0
             ? `Capítulo ${chapter.number} já está na fila.`
             : "Nada para traduzir neste capítulo.",

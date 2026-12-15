@@ -10,7 +10,7 @@ import { PROVIDER_LABEL, type Provider } from "@/lib/providers";
 /**
  * Ações da obra no visual aprovado: Começar/Continuar lendo (primário),
  * Favoritar com coração, avaliação em estrelas e painel de tradução de
- * borda roxa com "Traduzir tudo em segundo plano".
+ * borda roxa com "Gerar imagens em segundo plano".
  */
 export function NovelActions({
   novelId,
@@ -132,14 +132,14 @@ export function NovelActions({
         json.queued > 0
           ? `Tradução em segundo plano: ${json.queued} capítulo(s) na fila. Pode navegar e ler enquanto isso.`
           : json.alreadyQueued > 0
-            ? `Já está na fila: ${json.alreadyQueued} capítulo(s) aguardando o tradutor.`
+            ? `Já está na fila: ${json.alreadyQueued} capítulo(s) aguardando as máquinas.`
             : "Nenhum capítulo pendente de tradução.",
         "success",
       );
       if (json.warning) toast(json.warning, "error");
       if (json.translatorWoken === false && json.translatorWakeReason) {
         toast(
-          "Na fila, mas o tradutor não acordou na hora — ele roda no próximo horário. " +
+          "Na fila, mas as máquinas não acordaram na hora — ele roda no próximo horário. " +
             `Motivo: ${json.translatorWakeReason}`,
           "error",
         );
@@ -247,7 +247,7 @@ export function NovelActions({
           className="btn-primary mt-3.5 w-full sm:w-auto"
         >
           <Languages className="h-4 w-4" aria-hidden />
-          {translating ? "Enfileirando…" : "Traduzir tudo em segundo plano"}
+          {translating ? "Enfileirando…" : "Gerar imagens em segundo plano"}
         </button>
       </section>
     </div>

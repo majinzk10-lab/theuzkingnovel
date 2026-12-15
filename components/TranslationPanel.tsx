@@ -350,14 +350,14 @@ export function TranslationPanel() {
         json.queued > 0
           ? `Tradução em segundo plano: ${json.queued} capítulo(s) na fila. Pode navegar e ler enquanto isso.`
           : json.alreadyQueued > 0
-            ? `Já está na fila: ${json.alreadyQueued} capítulo(s) aguardando o tradutor.`
+            ? `Já está na fila: ${json.alreadyQueued} capítulo(s) aguardando as máquinas.`
             : "Nenhum capítulo pendente de tradução.",
         "success",
       );
       if (json.warning) toast(json.warning, "error");
       if (json.translatorWoken === false && json.translatorWakeReason) {
         toast(
-          "Na fila, mas o tradutor não acordou na hora — ele roda no próximo horário. " +
+          "Na fila, mas as máquinas não acordaram na hora — ele roda no próximo horário. " +
             `Motivo: ${json.translatorWakeReason}`,
           "error",
         );
@@ -394,7 +394,7 @@ export function TranslationPanel() {
     }
     toast(
       json.requeued > 0
-        ? `${json.requeued} capítulo(s) na fila${switchProvider ? ` com ${PROVIDER_LABEL[effectiveProvider]}` : ""}. Tradutor acordando…`
+        ? `${json.requeued} capítulo(s) na fila${switchProvider ? ` com ${PROVIDER_LABEL[effectiveProvider]}` : ""}. Máquinas acordando…`
         : "Nenhum capítulo com erro.",
       "success",
     );
@@ -569,7 +569,7 @@ export function TranslationPanel() {
       </section>
 
       <section className="panel p-4 sm:p-5">
-        <h2 className="section-title">Sua fila de tradução</h2>
+        <h2 className="section-title">Sua fila de imagens</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
           A tradução roda em segundo plano: navegue e leia enquanto sua obra traduz.
         </p>

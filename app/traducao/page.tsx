@@ -11,7 +11,7 @@ export default async function TraducaoPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="page-title">Tradução com NVIDIA</h1>
+        <h1 className="page-title">Imagens com NVIDIA</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-dim">
           Cadastre só a sua chave NVIDIA. As máquinas traduzem os
           capítulos completos em segundo plano, com a sua API como

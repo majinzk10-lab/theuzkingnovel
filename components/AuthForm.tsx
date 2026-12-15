@@ -53,7 +53,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       </h1>
       <p className="mt-1 text-sm text-dim">
         Cada pessoa tem seu usuário e senha, com estante, favoritos, histórico,
-        fila de tradução e chaves de IA próprios.
+        fila de imagens e chaves de IA próprios.
       </p>
       {!isSupabaseConfigured() && (
         <p className="mt-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
