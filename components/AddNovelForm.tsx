@@ -171,6 +171,15 @@ export function AddNovelForm() {
           images: (c.images ?? []).map(() => paths[cursor++]),
         }));
       }
+      let firstBatch = 0;
+      let firstSize = 0;
+      while (
+        firstBatch < chaptersToSend.length &&
+        firstSize < 600_000
+      ) {
+        firstSize += (chaptersToSend[firstBatch].text?.length ?? 0) + 500;
+        firstBatch++;
+      }
       const res = await fetch("/api/import", {
         method: "POST",
         headers: {
@@ -191,7 +200,7 @@ export function AddNovelForm() {
           rightsType,
           rightsDeclaration,
           sourceFormat: parsed.format,
-          chapters: chaptersToSend.slice(0, 10),
+          chapters: chaptersToSend.slice(0, firstBatch),
           coverDataUrl:
             coverMode === "manual"
               ? manualCover
@@ -209,8 +218,14 @@ export function AddNovelForm() {
       }
       if (!res.ok) throw new Error(json.error ?? "Falha ao importar.");
       // Restante dos capítulos em lotes (obra grande não cabe num envio só).
-      for (let i = 10; i < chaptersToSend.length; i += 10) {
-        toast(`Publicando capítulos ${i + 1}–${Math.min(i + 10, chaptersToSend.length)} de ${chaptersToSend.length}…`, "success");
+      for (let i = firstBatch; i < chaptersToSend.length; ) {
+        let end = i;
+        let size = 0;
+        while (end < chaptersToSend.length && size < 600_000) {
+          size += (chaptersToSend[end].text?.length ?? 0) + 500;
+          end++;
+        }
+        toast(`Publicando capítulos ${i + 1}–${end} de ${chaptersToSend.length}…`, "success");
         const batchRes = await fetch("/api/import-chapters", {
           method: "POST",
           headers: {
@@ -220,11 +235,12 @@ export function AddNovelForm() {
           body: JSON.stringify({
             novelId: json.novelId,
             startNumber: i + 1,
-            chapters: chaptersToSend.slice(i, i + 10),
+            chapters: chaptersToSend.slice(i, end),
           }),
         });
         const batchJson = await batchRes.json().catch(() => ({}));
         if (!batchRes.ok) throw new Error(batchJson.error ?? "Falha ao publicar lote de capítulos.");
+        i = end;
       }
       toast(`Obra publicada com ${chaptersToSend.length} capítulo(s).`, "success");
       window.location.href = `/obra/${json.novelId}`;
