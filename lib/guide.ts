@@ -2,7 +2,7 @@
 export const GUIDE_STEPS = [
   {
     title: "1. Crie sua conta",
-    body: "Cada pessoa tem usuário e senha próprios, com estante, favoritos, histórico, fila de imagens e chaves de IA só suas. Exemplo: você cria a conta, favorita uma novel e ela fica na sua estante para continuar depois.",
+    body: "Cada pessoa tem usuário e senha próprios, com estante, favoritos, histórico, chaves de IA só suas. Exemplo: você cria a conta, favorita uma novel e ela fica na sua estante para continuar depois.",
     href: "/cadastro",
     cta: "Criar conta",
   },
@@ -25,26 +25,26 @@ export const GUIDE_STEPS = [
     cta: "Adicionar obra",
   },
   {
-    title: "5. Cadastre só sua chave NVIDIA",
-    body: "No menu ⋮ → Imagens, cole sua chave da NVIDIA e consinta com o uso. Pode cadastrar várias chaves e doar para a fila de todo mundo: elas revezam sozinhas. A chave fica criptografada, aparece só mascarada e você revoga quando quiser. Nunca compartilhe sua chave em chats. Tem guia de como gerar a chave grátis na própria tela.",
+    title: "5. Cadastre sua chave para gerar capas",
+    body: "No menu ⋮ → Capa com IA, cole sua chave da NVIDIA ou do Gemini e consinta com o uso. Pode cadastrar várias chaves e doar para gerar capas para todo mundo: elas revezam sozinhas. A chave fica criptografada, aparece só mascarada e você revoga quando quiser. Nunca compartilhe sua chave em chats. Tem guia de como gerar a chave grátis na própria tela.",
     href: "/traducao",
     cta: "Cadastrar chave",
   },
   {
-    title: "6. Gere as imagens em segundo plano",
-    body: "Na página da obra, toque em “Gerar imagens em segundo plano”. Várias máquinas ilustram capítulos diferentes ao mesmo tempo, nas cenas com aparência, roupas, instrumentos e lugares, no estilo anime. A leitura traduzida é pelo tradutor do navegador, dentro do capítulo.",
+    title: "6. Gere a capa com IA",
+    body: "Na página da obra, toque em “Gerar capa com IA” embaixo da capa. A IA gera só a capa da obra — capítulos não são traduzidos nem ilustrados pela IA. A leitura traduzida é pelo tradutor do navegador, dentro do capítulo.",
     href: "/traducao",
-    cta: "Ver minha fila",
+    cta: "Gerar capa",
   },
   {
     title: "7. Ranking e crédito de quem doou a API",
-    body: "Quem gera imagens com a própria API aparece no ranking dos colaboradores (top 5, nome e capítulos) e recebe crédito embaixo da descrição da obra.",
+    body: "Quem doa a própria API para gerar capas aparece no ranking dos colaboradores (top 5) e recebe crédito embaixo da descrição da obra.",
     href: "/traducao",
     cta: "Ver o ranking",
   },
   {
     title: "8. Categoria +18",
-    body: "Obras +18 têm selo, capa borrada e confirmação de idade antes de abrir. As imagens dessas obras são geradas com a chave NVIDIA doada, fielmente às cenas — se o provedor bloquear, o erro aparece, sem troca escondida.",
+    body: "Obras +18 têm só o selinho +18 no canto: a capa aparece normal, sem borrão nem bloqueio.",
     href: "/biblioteca?idade=adult",
     cta: "Ver categoria +18",
   },

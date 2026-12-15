@@ -38,12 +38,12 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
   nvidia: {
     placeholder: "Cole sua chave da NVIDIA API (nvapi-…)",
     detail:
-      "Nemotron 3.5 Lightning traduz os capítulos completos, sem imagens.",
+      "A chave NVIDIA gera só a capa da obra (FLUX).",
   },
   gemini: {
     placeholder: "Cole sua chave da API do Gemini (AIza…)",
     detail:
-      "O Gemini é usado só para a capa automática e para a sinopse, se precisar. A tradução dos capítulos é só NVIDIA.",
+      "O Gemini é reserva para a capa e ajuda na sinopse, se precisar. Capítulos não são traduzidos pela IA.",
   },
 };
 
@@ -423,11 +423,10 @@ export function TranslationPanel() {
   if (loggedIn === false) {
     return (
       <div className="panel p-6 text-center">
-        <p className="section-title">Entre para traduzir com sua chave NVIDIA</p>
+        <p className="section-title">Entre para gerar capa com sua chave</p>
         <p className="mt-2 text-sm leading-relaxed text-dim">
-          Cada usuário cadastra só a própria chave — NVIDIA, você
-          escolhe quem traduz e quem gera as imagens. O modelo é automático
-          nos dois, tudo no mesmo trabalho, em segundo plano.
+          Cada usuário cadastra só a própria chave — NVIDIA ou Gemini,
+          só para gerar a capa das obras. O modelo é automático.
         </p>
         <Link href="/entrar" className="btn-primary mt-4">
           Entrar
@@ -444,9 +443,9 @@ export function TranslationPanel() {
           Passo 1 · Suas chaves
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          A leitura é traduzida pelo navegador. A chave NVIDIA gera as
-          imagens dos capítulos, a capa e a sinopse, com as chaves doadas
-          revezando. As chaves ficam
+          A leitura é traduzida pelo navegador. As chaves NVIDIA e Gemini
+          geram só a capa da obra (e a sinopse, se precisar), com as chaves
+          doadas revezando. As chaves ficam
           criptografadas, aparecem só mascaradas e nunca são usadas sem seu
           consentimento. Não compartilhe suas chaves em chats.
         </p>
@@ -456,7 +455,7 @@ export function TranslationPanel() {
           </summary>
           <div className="mt-3 grid gap-4 text-sm leading-relaxed text-dim lg:grid-cols-2">
             <div>
-              <p className="font-bold text-ink">Chave NVIDIA (traduz os capítulos)</p>
+              <p className="font-bold text-ink">Chave NVIDIA (gera a capa)</p>
               <ol className="mt-2 list-decimal space-y-1.5 pl-5">
                 <li>
                   Abra{" "}
@@ -514,11 +513,10 @@ export function TranslationPanel() {
           Passo 2 · Escolher a obra e gerar a capa
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          Todos os capítulos entram na fila e as máquinas geram as
-          imagens das cenas vários ao mesmo tempo:
+          Escolha a obra: a IA gera só a capa dela, nada de capítulos:
         </p>
         <ProviderSelector
-          label="Traduzir com:"
+          label="Gerar capa com:"
           icon={<Languages className="h-4 w-4 text-accent" aria-hidden />}
           options={configuredProviders}
           value={effectiveProvider}
@@ -527,7 +525,7 @@ export function TranslationPanel() {
         />
         {configuredProviders.length === 0 && (
           <p className="mt-3 text-sm text-amber-300">
-            Cadastre uma chave NVIDIA no Passo 1 para traduzir.
+            Cadastre uma chave NVIDIA ou Gemini no Passo 1 para gerar a capa.
           </p>
         )}
         <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">

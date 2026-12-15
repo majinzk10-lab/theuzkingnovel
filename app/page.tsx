@@ -25,8 +25,8 @@ const RELEASE_BADGES: Record<ReleaseItem["kind"], { label: string; className: st
 
 function ReleasesColumn({ releases }: { releases: ReleaseItem[] }) {
   return (
-    <section aria-label="Traduções e lançamentos" className="panel p-4">
-      <h2 className="section-title">Traduções e lançamentos</h2>
+    <section aria-label="Lançamentos e atualizações" className="panel p-4">
+      <h2 className="section-title">Lançamentos e atualizações</h2>
       {releases.length === 0 ? (
         <p className="mt-2 text-sm text-dim">
           Nada por aqui ainda. Quando uma obra for adicionada ou traduzida,

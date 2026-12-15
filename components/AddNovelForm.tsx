@@ -494,7 +494,7 @@ export function AddNovelForm() {
           className="h-4 w-4"
         />
         Obra da categoria <span className="font-bold text-red-400">+18</span>
-        (capa borrada e confirmação de idade)
+        (só o selinho +18)
       </label>
 
       <div className="panel space-y-3 p-4">
