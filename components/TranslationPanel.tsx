@@ -571,7 +571,7 @@ export function TranslationPanel() {
       <section className="panel p-4 sm:p-5">
         <h2 className="section-title">Sua fila de imagens</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          A tradução roda em segundo plano: navegue e leia enquanto sua obra traduz.
+          As imagens são geradas em segundo plano: navegue e leia enquanto as máquinas ilustram sua obra.
         </p>
         {jobs.length > 0 && (
           <div className="mt-4 grid grid-cols-4 gap-2 text-center">
@@ -580,7 +580,7 @@ export function TranslationPanel() {
                 label: "Prontos",
                 value: jobs.filter((j) => ["completed", "published"].includes(j.status)).length,
               },
-              { label: "Traduzindo", value: jobs.filter((j) => j.status === "processing").length },
+              { label: "Gerando", value: jobs.filter((j) => j.status === "processing").length },
               { label: "Na fila", value: jobs.filter((j) => j.status === "queued").length },
               { label: "Com erro", value: jobs.filter((j) => j.status === "failed").length },
             ].map((counter) => (
@@ -612,7 +612,7 @@ export function TranslationPanel() {
                           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
                         </span>
-                        Traduzindo agora: {processing[0].novels?.title ?? "Obra"} ·
+                        Gerando imagens agora: {processing[0].novels?.title ?? "Obra"} ·
                         capítulo {processing[0].chapters?.number ?? "?"}
                       </>
                     ) : queued > 0 ? (
@@ -703,7 +703,7 @@ export function TranslationPanel() {
                       }`}
                     >
                       {job.status === "processing"
-                        ? "Traduzindo…"
+                        ? "Gerando…"
                         : job.status === "queued"
                           ? "Na fila"
                           : job.status === "failed"
