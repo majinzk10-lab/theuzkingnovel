@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AgeGate } from "@/components/AgeGate";
 import { EmptyState } from "@/components/EmptyState";
 import { Reader } from "@/components/Reader";
+import { ViewCounter } from "@/components/CoverAndViews";
 import { getChapter, getNovel, listChapters } from "@/lib/data";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
@@ -33,6 +34,8 @@ export default async function LerPage({
   const idx = numbers.indexOf(number);
 
   const reader = (
+    <>
+    <ViewCounter novelId={novelId} chapterId={chapter.id} />
     <Reader
       novelId={novelId}
       chapterId={chapter.id}
@@ -50,6 +53,7 @@ export default async function LerPage({
         is_translated: c.is_translated,
       }))}
     />
+    </>
   );
 
   // O leitor é tela cheia (sem invólucro); a confirmação +18 ganha respiro próprio.

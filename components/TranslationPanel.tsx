@@ -511,7 +511,7 @@ export function TranslationPanel() {
       <section className="panel p-4 sm:p-5">
         <h2 className="section-title flex items-center gap-2">
           <Languages className="h-5 w-5 text-accent" aria-hidden />
-          Passo 2 · Escolher a obra e gerar imagens
+          Passo 2 · Escolher a obra e traduzir tudo
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
           Todos os capítulos entram na fila e as máquinas geram as
@@ -554,7 +554,7 @@ export function TranslationPanel() {
             ) : (
               <Languages className="h-4 w-4" aria-hidden />
             )}
-            {enqueueing ? "Enfileirando…" : "Gerar imagens em segundo plano"}
+            {enqueueing ? "Enfileirando…" : "Traduzir tudo em segundo plano"}
           </button>
         </div>
         {novels.length === 0 && (
@@ -569,9 +569,9 @@ export function TranslationPanel() {
       </section>
 
       <section className="panel p-4 sm:p-5">
-        <h2 className="section-title">Sua fila de imagens</h2>
+        <h2 className="section-title">Sua fila de tradução</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
-          As imagens são geradas em segundo plano: navegue e leia enquanto as máquinas ilustram sua obra.
+          A tradução roda em segundo plano: navegue e leia enquanto sua obra traduz.
         </p>
         {jobs.length > 0 && (
           <div className="mt-4 grid grid-cols-4 gap-2 text-center">
@@ -580,7 +580,7 @@ export function TranslationPanel() {
                 label: "Prontos",
                 value: jobs.filter((j) => ["completed", "published"].includes(j.status)).length,
               },
-              { label: "Gerando", value: jobs.filter((j) => j.status === "processing").length },
+              { label: "Traduzindo", value: jobs.filter((j) => j.status === "processing").length },
               { label: "Na fila", value: jobs.filter((j) => j.status === "queued").length },
               { label: "Com erro", value: jobs.filter((j) => j.status === "failed").length },
             ].map((counter) => (
@@ -612,7 +612,7 @@ export function TranslationPanel() {
                           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
                         </span>
-                        Gerando imagens agora: {processing[0].novels?.title ?? "Obra"} ·
+                        Traduzindo agora: {processing[0].novels?.title ?? "Obra"} ·
                         capítulo {processing[0].chapters?.number ?? "?"}
                       </>
                     ) : queued > 0 ? (
@@ -654,7 +654,7 @@ export function TranslationPanel() {
                       )}
                       {configuredProviders.length > 0 && (
                         <button onClick={() => retryFailed(true)} className="btn-primary text-sm">
-                          Gerar imagens e acordar as máquinas
+                          Traduzir e acordar as máquinas
                         </button>
                       )}
                       <button onClick={clearQueue} className="btn-ghost text-sm text-red-300">
@@ -703,7 +703,7 @@ export function TranslationPanel() {
                       }`}
                     >
                       {job.status === "processing"
-                        ? "Gerando…"
+                        ? "Traduzindo…"
                         : job.status === "queued"
                           ? "Na fila"
                           : job.status === "failed"

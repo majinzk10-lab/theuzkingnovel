@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen, Globe, Star } from "lucide-react";
 import { AgeGate } from "@/components/AgeGate";
 import { DownloadOffline } from "@/components/Offline";
+import { GenerateCover, ViewCounter, ViewsLabel } from "@/components/CoverAndViews";
 import { ChapterList } from "@/components/ChapterList";
 import { Comments } from "@/components/Comments";
 import { EmptyState } from "@/components/EmptyState";
@@ -49,6 +50,7 @@ export default async function ObraPage({
 
   const content = (
     <div className="space-y-6">
+      <ViewCounter novelId={novel.id} />
       <Link
         href="/biblioteca"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-dim hover:text-accent"
@@ -60,6 +62,7 @@ export default async function ObraPage({
       <section className="flex gap-4 sm:gap-5">
         <div className="w-32 shrink-0 sm:w-40">
           <NovelCover novel={novel} />
+          <GenerateCover novelId={novel.id} />
         </div>
         <div className="min-w-0 flex-1">
           <h1 className="font-serif text-2xl font-bold leading-tight sm:text-3xl">
@@ -99,7 +102,8 @@ export default async function ObraPage({
               {chapters.length} capítulo(s)
               {translatedCount > 0 ? ` · ${translatedCount} traduzido(s)` : ""}
             </span>
-            {stats?.rating_avg != null && (
+            <ViewsLabel count={novel.views_count ?? 0} />
+            {stats?.rating_avg != null ? (
               <span className="inline-flex items-center gap-1.5">
                 <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-hidden />
                 {stats.rating_avg.toLocaleString("pt-BR", {
@@ -108,6 +112,8 @@ export default async function ObraPage({
                 })}{" "}
                 ({stats.rating_count} avaliação(ões))
               </span>
+            ) : (
+              <span>Sem avaliações ainda — avalie abaixo</span>
             )}
             {novel.original_language && (
               <span className="inline-flex items-center gap-1.5">

@@ -142,78 +142,82 @@ export async function processTranslationJob(jobId: string): Promise<void> {
       .eq("novel_id", j.novel_id);
     const glossary = glossaryRows ?? [];
 
-    // Novo modelo: leitura traduzida pelo navegador; NVIDIA gera
-    // imagens das cenas (aparência, roupas, instrumentos, lugares,
-    // inclusive explícitas) e sinopse, com chaves doadas revezando.
-    const original = (chapter.original_text as string | null) ?? "";
-    const paragraphs = original.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean);
-    const sceneWords =
-      /hair|eyes|dress|clothes|wearing|beautiful|handsome|room|castle|forest|city|sword|weapon|body|skin|face|uniform|armor|cabelo|olhos|roupa|vestido|corpo|rosto|sala|castelo|floresta|cidade|espada|uniforme|armadura/i;
-    const scored = paragraphs
-      .map((text, index) => ({ text, index, score: sceneWords.test(text) ? 1 : 0 }))
-      .filter((p) => p.text.length > 60);
-    const picks: { text: string; index: number }[] = [];
-    const thirds = [0, 1, 2].map((t) =>
-      scored.filter(
-        (p) =>
-          p.index >= (paragraphs.length / 3) * t &&
-          p.index < (paragraphs.length / 3) * (t + 1),
-      ),
-    );
-    for (const group of thirds) {
-      const pick = group.find((p) => p.score > 0) ?? group[0];
-      if (pick) picks.push(pick);
-    }
-    const warnings: string[] = [];
-    let generated = 0;
-    for (const pick of picks) {
-      let done = false;
-      for (const candidate of candidates) {
-        credential = candidate;
-        const apiKey = decryptSecret(candidate.encrypted_key as string);
-        await supabase
-          .from("api_credentials")
-          .update({ last_used_at: new Date().toISOString() })
-          .eq("id", candidate.id);
-        try {
-          const image = await nvidia.generateImage(
+    // 1) Texto com revezamento de chaves: se uma bater no limite (429),
+    // tenta a próxima chave do pool antes de devolver para a fila.
+    let translatedText = "";
+    const existingText = (chapter.translated_text as string | null) ?? "";
+    const isRefusal =
+      /não posso (fornecer|traduzir|reproduzir)|resumo geral dos acontecimentos/i.test(
+        existingText,
+      );
+    let lastError: unknown = null;
+    for (const candidate of candidates) {
+      credential = candidate;
+      const apiKey = decryptSecret(candidate.encrypted_key as string);
+      await supabase
+        .from("api_credentials")
+        .update({ last_used_at: new Date().toISOString() })
+        .eq("id", candidate.id);
+      try {
+        if (chapter.is_translated && existingText && !isRefusal) {
+          const repaired = await client.repairNonPortugueseParagraphs(
             apiKey,
-            scenePrompt(
-              `Anime novel illustration of this scene, faithful to the description of appearance, clothing, objects and place: ${pick.text.slice(0, 700)}`,
-            ),
+            chapter.translated_text as string,
+            glossary,
           );
-          const path = await uploadImage(
-            "chapter-images",
-            `${j.novel_id}/${j.chapter_id}/${pick.index}.jpg`,
-            image.base64,
-          );
-          await supabase.from("chapter_images").upsert(
-            {
-              chapter_id: j.chapter_id,
-              paragraph_index: pick.index,
-              image_url: path,
-              prompt: pick.text.slice(0, 500),
-              model: "nvidia-flux",
-            },
-            { onConflict: "chapter_id,paragraph_index" },
-          );
-          generated++;
-          done = true;
-          break;
-        } catch (err) {
-          if (err instanceof RateLimitError) continue;
-          warnings.push(err instanceof Error ? err.message : "imagem falhou");
-          break;
+          translatedText = repaired.text;
+        } else {
+          const original = (chapter.original_text as string | null) ?? "";
+          if (!original.trim()) throw new Error("Capítulo sem texto original.");
+          translatedText = await client.translateChapter(apiKey, original, glossary);
         }
-      }
-      if (!done && picks.length > 0 && generated === 0) {
-        // Todas as chaves no limite: volta para a fila.
-        throw new RateLimitError("NVIDIA ocupada/limite: aguardando chave livre.");
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err;
+        if (err instanceof RateLimitError) continue;
+        throw err;
       }
     }
-    const translatedText = original;
+    if (lastError) throw lastError;
+
+    const warnings: string[] = [];
+
+    // Nome do capítulo vindo do texto: "Capítulo 29. Pedido de
+    // Exploração (5)" vira o título, em vez de só o número.
+    const titleMatch = translatedText
+      .split(/\n{2,}/)
+      .slice(0, 4)
+      .join("\n")
+      .match(
+        /(?:cap[ií]tulo|chapter)\s*\d+\s*[.\-–—:]\s*([^\n]{2,80})/i,
+      );
+    const chapterTitle = titleMatch
+      ? `${chapter.number} - ${titleMatch[1].trim()}`
+      : undefined;
+
+    // 3) Publica o capítulo.
+    const now = new Date().toISOString();
+    const { error: updateError } = await supabase
+      .from("chapters")
+      .update({
+        translated_text: translatedText,
+        is_translated: true,
+        language_status: "published",
+        translated_by: credential.user_id,
+        translated_with: provider,
+        char_count: translatedText.length,
+        published_at: chapter.published_at ?? now,
+        ...(chapterTitle ? { title: chapterTitle } : {}),
+      })
+      .eq("id", j.chapter_id);
+    if (updateError) throw new Error(updateError.message);
+
+    // Capa automática só com Gemini (único uso dele): se a obra ainda
+    // não tem capa e o usuário cadastrou a chave Gemini, gera com o
+    // nome da obra. Sem chave Gemini, simplesmente não gera.
     try {
-      await generateCoverIfMissing(j.user_id, j.novel_id, "nvidia");
+      await generateCoverIfMissing(j.user_id, j.novel_id, "gemini");
       await generateSynopsisIfNeeded(j.user_id, j.novel_id);
     } catch (err) {
       warnings.push(`Capa/sinopse: ${err instanceof Error ? err.message : "falhou"}`);
@@ -241,8 +245,8 @@ export async function processTranslationJob(jobId: string): Promise<void> {
     await supabase.from("notifications").insert({
       user_id: j.user_id,
       type: "translation_completed",
-      title: "Imagens do capítulo prontas",
-      body: `"${novel.title}" capítulo ${chapter.number}: imagens geradas. Leia com o tradutor do navegador.`,
+      title: "Capítulo traduzido",
+      body: `"${novel.title}" capítulo ${chapter.number} traduzido.`,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro desconhecido.";
@@ -309,15 +313,14 @@ export async function generateSynopsisIfNeeded(
     .from("api_credentials")
     .select("*")
     .eq("user_id", userId)
-    .eq("provider", "nvidia")
-    .limit(1)
+    .eq("provider", "gemini")
     .maybeSingle();
   if (!credential || credential.revoked_at || !credential.consent) return null;
   const apiKey = decryptSecret(credential.encrypted_key as string);
 
   let synopsis: string;
   if (current) {
-    synopsis = await nvidia.translateChapter(apiKey, current, []);
+    synopsis = await gemini.translateChapter(apiKey, current, []);
   } else {
     const { data: chapters } = await supabase
       .from("chapters")
@@ -330,7 +333,7 @@ export async function generateSynopsisIfNeeded(
       .join("\n\n")
       .slice(0, 6000);
     if (!sample.trim()) return null;
-    synopsis = await nvidia.translateParagraph(
+    synopsis = await gemini.translateParagraph(
       apiKey,
       `Escreva uma sinopse curta e chamativa em português brasileiro para a novel "${novel.title}", baseada neste começo:\n\n${sample}`,
       [],

@@ -12,6 +12,7 @@ export interface Novel {
   published: boolean;
   created_at: string;
   updated_at: string;
+  views_count?: number;
 }
 
 export interface Chapter {

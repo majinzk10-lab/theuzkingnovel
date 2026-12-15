@@ -10,7 +10,7 @@ import { PROVIDER_LABEL, type Provider } from "@/lib/providers";
 /**
  * Ações da obra no visual aprovado: Começar/Continuar lendo (primário),
  * Favoritar com coração, avaliação em estrelas e painel de tradução de
- * borda roxa com "Gerar imagens em segundo plano".
+ * borda roxa com "Traduzir tudo em segundo plano".
  */
 export function NovelActions({
   novelId,
@@ -247,7 +247,7 @@ export function NovelActions({
           className="btn-primary mt-3.5 w-full sm:w-auto"
         >
           <Languages className="h-4 w-4" aria-hidden />
-          {translating ? "Enfileirando…" : "Gerar imagens em segundo plano"}
+          {translating ? "Enfileirando…" : "Traduzir tudo em segundo plano"}
         </button>
       </section>
     </div>
