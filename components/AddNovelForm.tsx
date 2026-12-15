@@ -412,7 +412,7 @@ export function AddNovelForm() {
             [
               ["arquivo", "Do arquivo"],
               ["manual", "Enviar imagem"],
-              ["ia", "Gerar com IA (Gemini)"],
+              ["ia", "Gerar com IA (NVIDIA)"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -445,7 +445,7 @@ export function AddNovelForm() {
         )}
         {coverMode === "ia" && (
           <p className="mt-2 text-xs text-dim">
-            A capa é gerada com o nome da obra usando sua chave Gemini
+            A capa é gerada com o nome da obra usando sua chave NVIDIA
             (cadastre em Tradução). Sem chave, a obra fica sem capa por enquanto.
           </p>
         )}
