@@ -221,9 +221,9 @@ export async function POST(req: Request) {
   } else if (body.aiCover) {
     try {
       const { generateCoverIfMissing } = await import("@/lib/server/pipeline");
-      await generateCoverIfMissing(user.id, novel.id, "gemini");
+      await generateCoverIfMissing(user.id, novel.id, "nvidia");
     } catch {
-      // Sem chave Gemini a obra fica sem capa; não falha a importação.
+      // Sem chave NVIDIA a obra fica sem capa; não falha a importação.
     }
   }
 

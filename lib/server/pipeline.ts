@@ -208,8 +208,12 @@ export async function generateCoverIfMissing(
     .select("*")
     .eq("user_id", userId)
     .eq("provider", provider)
+    .eq("consent", true)
+    .is("revoked_at", null)
+    .order("last_used_at", { ascending: true, nullsFirst: true })
+    .limit(1)
     .maybeSingle();
-  if (!credential || credential.revoked_at || !credential.consent) return null;
+  if (!credential) return null;
   const apiKey = decryptSecret(credential.encrypted_key as string);
   const image = await PROVIDER_CLIENTS[provider].generateImage(
     apiKey,
