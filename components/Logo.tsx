@@ -1,25 +1,29 @@
+import Image from "next/image";
 import Link from "next/link";
 
 /**
- * Logo do espaço aprovado: caixa arredondada escura com TKN colado
- * (T azul, K vermelho, N roxo) + TheuzKing branco serif e Novel azul.
+ * Logo TK NOVELS: emblema TK com coroa sobre livro aberto
+ * (azul, vermelho e roxo) + nome TK NOVELS.
  */
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <Link
       href="/"
       className="flex shrink-0 items-center gap-2.5"
-      aria-label="TheuzKingNovel — início"
+      aria-label="TK NOVELS — início"
     >
-      <span className="flex items-center rounded-lg bg-[#171722] px-2 py-1.5 text-xl font-black leading-none tracking-tighter ring-1 ring-line">
-        <span className="text-sky-400">T</span>
-        <span className="text-red-500">K</span>
-        <span className="text-violet-500">N</span>
-      </span>
+      <Image
+        src="/logo.png"
+        alt="TK NOVELS"
+        width={40}
+        height={40}
+        className="h-10 w-10 rounded-xl ring-1 ring-line"
+        priority
+      />
       {!compact && (
-        <span className="font-serif text-lg font-bold leading-none">
-          <span className="text-white">TheuzKing</span>
-          <span className="text-accent">Novel</span>
+        <span className="font-serif text-lg font-bold leading-none tracking-wide">
+          <span className="text-white">TK</span>{" "}
+          <span className="text-accent">NOVELS</span>
         </span>
       )}
     </Link>

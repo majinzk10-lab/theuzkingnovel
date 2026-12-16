@@ -3,7 +3,7 @@ export default function TermosPage() {
     <article className="prose-invert max-w-3xl space-y-4 text-sm leading-relaxed text-ink/90">
       <h1 className="page-title">Termos de uso</h1>
       <p>
-        O TheuzKingNovel é uma plataforma de leitura gratuita e tradução
+        O TK NOVELS é uma plataforma de leitura gratuita e tradução
         comunitária de novels. Ao usar o site, você concorda com estes termos.
       </p>
       <h2 className="font-bold text-white">Obras permitidas</h2>

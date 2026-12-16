@@ -575,10 +575,10 @@ export function AddNovelForm() {
                 setRightsType(value);
                 setRightsDeclaration(
                   value === "own"
-                    ? "Sou o autor desta obra e autorizo a publicação e tradução no TheuzKingNovel."
+                    ? "Sou o autor desta obra e autorizo a publicação e tradução no TK NOVELS."
                     : value === "public_domain"
                       ? "Esta obra está em domínio público."
-                      : "Tenho autorização/licença para publicar e traduzir esta obra no TheuzKingNovel.",
+                      : "Tenho autorização/licença para publicar e traduzir esta obra no TK NOVELS.",
                 );
               }}
               className="h-4 w-4"

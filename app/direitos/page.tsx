@@ -6,7 +6,7 @@ export default function DireitosPage() {
       <article className="space-y-4 text-sm leading-relaxed text-ink/90">
         <h1 className="page-title">Direitos e denúncia</h1>
         <p>
-          O TheuzKingNovel só trabalha com novels próprias, licenciadas,
+          O TK NOVELS só trabalha com novels próprias, licenciadas,
           autorizadas pelo autor/editora ou em domínio público. Quem adiciona
           uma obra declara o tipo de direito e se responsabiliza pela declaração.
         </p>

@@ -3,7 +3,7 @@ export default function PrivacidadePage() {
     <article className="max-w-3xl space-y-4 text-sm leading-relaxed text-ink/90">
       <h1 className="page-title">Privacidade</h1>
       <p>
-        Esta página explica, em linguagem simples, quais dados o TheuzKingNovel
+        Esta página explica, em linguagem simples, quais dados o TK NOVELS
         guarda e para quê, em linha com a LGPD.
       </p>
       <h2 className="font-bold text-white">Dados da conta</h2>

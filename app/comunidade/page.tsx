@@ -65,7 +65,7 @@ export default async function ComunidadePage() {
         <h1 className="page-title">Comunidade</h1>
       </div>
       <p className="text-sm leading-relaxed text-dim">
-        O espaço dos leitores do TheuzKingNovel: deixe recados no mural e
+        O espaço dos leitores do TK NOVELS: deixe recados no mural e
         veja o que a comunidade está comentando nas obras.
       </p>
 

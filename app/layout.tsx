@@ -6,7 +6,7 @@ import { RegisterServiceWorker } from "@/components/Offline";
 import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
-  title: "TheuzKingNovel — novels, mangás e manhwas gratuitos",
+  title: "TK NOVELS — novels, mangás e manhwas gratuitos",
   description:
     "Leitura gratuita de novels, mangás, manhwas e manhuas próprios, licenciados, autorizados ou em domínio público. Tradução pelo navegador e capa gerada por IA.",
   manifest: "/manifest.webmanifest",
