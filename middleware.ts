@@ -77,3 +77,5 @@ export const config = {
     "/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|logo.svg|icons/|robots.txt|sitemap.xml).*)",
   ],
 };
+
+// Robô do Telegram: /api/bot usa BOT_SECRET (variável na Vercel).
