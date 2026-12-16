@@ -199,6 +199,24 @@ export function Reader({
   }, [version, baseParagraphs, novelId, chapterNumber, browserRetry]);
   const paragraphs =
     version === "navegador" && browserParagraphs ? browserParagraphs : baseParagraphs;
+  // No modo navegador, o título do capítulo também é traduzido.
+  const [browserTitle, setBrowserTitle] = useState<string | null>(null);
+  useEffect(() => {
+    if (version !== "navegador" || !chapterTitle) {
+      setBrowserTitle(null);
+      return;
+    }
+    let cancelled = false;
+    translateParagraphs([chapterTitle], originalLanguage, `${novelId}-${chapterNumber}-titulo`, (partial) => {
+      if (!cancelled && partial[0]) setBrowserTitle(partial[0]);
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, chapterTitle, novelId, chapterNumber]);
+  const displayTitle =
+    version === "navegador" && browserTitle ? browserTitle : chapterTitle;
   const imagesByParagraph = useMemo(() => {
     const map = new Map<number, ChapterImage[]>();
     for (const img of images) {
@@ -403,7 +421,7 @@ export function Reader({
             </p>
             <p className="truncate text-xs opacity-60">
               Capítulo {chapterNumber}
-              {chapterTitle ? ` — ${chapterTitle}` : ""}
+              {displayTitle ? ` — ${displayTitle}` : ""}
             </p>
           </div>
           <button
@@ -440,9 +458,9 @@ export function Reader({
         <div className="mx-auto" style={{ maxWidth: settings.width }}>
           <h1 className="font-serif text-2xl font-bold leading-tight">
             Capítulo {chapterNumber}
-            {chapterTitle ? (
+            {displayTitle ? (
               <span className="mt-1 block text-lg font-semibold opacity-75">
-                {chapterTitle}
+                {displayTitle}
               </span>
             ) : null}
           </h1>
