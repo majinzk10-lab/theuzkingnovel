@@ -49,7 +49,7 @@ function paragraphsEmpty(images: ChapterImage[], text: string) {
 function SpeechBalloon({ block }: { block: SpeechBlock }) {
   const textRef = useRef<HTMLSpanElement>(null);
   const lineHeightCqw = (block.height * block.aspect) / Math.max(1, block.lines);
-  const initialSize = Math.max(1.1, lineHeightCqw * 0.72);
+  const initialSize = Math.max(1.1, lineHeightCqw * 0.88);
   const [fontSize, setFontSize] = useState(initialSize);
   useEffect(() => {
     const el = textRef.current;
@@ -69,8 +69,8 @@ function SpeechBalloon({ block }: { block: SpeechBlock }) {
     setFontSize(size);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [block]);
-  const padX = block.width * 0.06 + 0.4;
-  const padY = block.height * 0.12 + 0.15;
+  const padX = block.width * 0.08 + 0.5;
+  const padY = block.height * 0.22 + 0.2;
   return (
     <div
       className="absolute flex items-center justify-center text-center font-sans font-semibold"

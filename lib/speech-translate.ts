@@ -173,7 +173,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v11-${cacheKey}`;
+  const cacheId = `tkn-speech-v12-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -214,7 +214,7 @@ export async function translatePageSpeech(
   // ficam perto umas das outras; o desenho gera palavras soltas e
   // fracas, que caem fora pelo tamanho/confiança do grupo.
   const words = (result.data.words ?? [])
-    .filter((w) => w.confidence > 45 && looksLikeText(w.text))
+    .filter((w) => w.confidence > 25 && looksLikeText(w.text))
     .map((w) => ({
       text: cleanText(w.text),
       x0: w.bbox.x0 / scale,
@@ -245,22 +245,33 @@ export async function translatePageSpeech(
     groups.set(root, [...(groups.get(root) ?? []), w]);
   });
   let blocks: RawBlock[] = [...groups.values()]
+    .filter((group) => group.length >= 3)
     .map((group) => {
       const lineH =
         group.reduce((sum, w) => sum + (w.y1 - w.y0), 0) / group.length;
-      const sorted = [...group].sort((a, b) => {
-        const bandA = Math.round(a.y0 / (lineH * 0.9));
-        const bandB = Math.round(b.y0 / (lineH * 0.9));
-        return bandA - bandB || a.x0 - b.x0;
-      });
-      const bands = new Set(sorted.map((w) => Math.round(w.y0 / (lineH * 0.9))));
+      // Linhas de verdade: agrupa por centro vertical próximo e ordena.
+      const byY = [...group].sort((a, b) => (a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
+      const linesArr: (typeof group)[] = [];
+      for (const w of byY) {
+        const cy = (w.y0 + w.y1) / 2;
+        const line = linesArr.find(
+          (l) => Math.abs((l[0].y0 + l[0].y1) / 2 - cy) < lineH * 0.55,
+        );
+        if (line) line.push(w);
+        else linesArr.push([w]);
+      }
+      const text = cleanText(
+        linesArr
+          .map((l) => [...l].sort((a, b) => a.x0 - b.x0).map((w) => w.text).join(" "))
+          .join(" "),
+      );
       return {
-        text: cleanText(sorted.map((w) => w.text).join(" ")),
+        text,
         x0: Math.min(...group.map((w) => w.x0)),
         y0: Math.min(...group.map((w) => w.y0)),
         x1: Math.max(...group.map((w) => w.x1)),
         y1: Math.max(...group.map((w) => w.y1)),
-        lines: Math.max(1, bands.size),
+        lines: Math.max(1, linesArr.length),
       };
     })
     .filter(
