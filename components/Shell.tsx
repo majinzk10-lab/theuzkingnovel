@@ -11,7 +11,8 @@ import { BottomNav } from "./BottomNav";
  */
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  if (pathname.startsWith("/ler/")) return <>{children}</>;
+  // Leitor em tela cheia e tela de acesso (site privado) sem o invólucro.
+  if (pathname.startsWith("/ler/") || pathname === "/acesso") return <>{children}</>;
   return (
     <>
       <Header />

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { BarChart3, Bell, BookMarked, CopyX, Heart, Languages } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { GuideSteps } from "./GuideSteps";
+import { AdminAccessPanel } from "./AdminAccessPanel";
 import { useToast } from "./Toasts";
 
 interface Stats {
@@ -258,6 +259,8 @@ export function SettingsPanel() {
           {deduping ? "Removendo…" : "Remover obras duplicadas"}
         </button>
       </section>
+
+      {isAdminUser && <AdminAccessPanel />}
 
       <section className="panel p-4 sm:p-5" aria-label="Minhas obras">
         <h2 className="section-title">Minhas obras</h2>

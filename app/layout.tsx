@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Shell } from "@/components/Shell";
+import { AccessSync } from "@/components/AccessSync";
 import { ToastProvider } from "@/components/Toasts";
 import { RegisterServiceWorker } from "@/components/Offline";
 import { Analytics } from "@vercel/analytics/next";
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR">
       <body>
         <RegisterServiceWorker />
+        <AccessSync />
         <ToastProvider>
           <Shell>{children}</Shell>
         </ToastProvider>
