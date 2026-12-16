@@ -173,7 +173,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v9-${cacheKey}`;
+  const cacheId = `tkn-speech-v10-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -181,14 +181,13 @@ export async function translatePageSpeech(
     /* ignora */
   }
 
-  const [tesseract, size, upscaled] = await Promise.all([
+  const [tesseract, size] = await Promise.all([
     loadTesseract(),
     imageSize(imageUrl),
-    upscaleImage(imageUrl),
   ]);
   const ocrLang = OCR_LANG[sourceLanguage ?? ""] ?? "eng";
-  const result = await tesseract.recognize(upscaled.url, ocrLang);
-  const scale = upscaled.scale;
+  const result = await tesseract.recognize(imageUrl, ocrLang);
+  const scale = 1;
   const looksLikeText = (text: string) => {
     const letters = (text.match(/\p{L}/gu) ?? []).length;
     return letters >= 3 && letters / text.length >= 0.55;
@@ -215,50 +214,18 @@ export async function translatePageSpeech(
     .map(lineInfo)
     .filter(
       (line) =>
-        line.text.length >= 3 && line.confidence > 50 && looksLikeText(line.text),
+        line.text.length >= 3 && line.confidence > 40 && looksLikeText(line.text),
     );
 
-  // Parágrafos do OCR são os balões; linhas agrupadas só completam o
-  // que os parágrafos não cobriram (sem duplicar).
-  const paragraphBlocks: RawBlock[] = [];
-  for (const block of result.data.blocks ?? []) {
-    for (const paragraph of block.paragraphs) {
-      const lines = paragraph.lines.map(lineInfo).filter((l) => l.text.length >= 2);
-      if (lines.length === 0) continue;
-      const text = cleanText(lines.map((l) => l.text).join(" "));
-      if (!looksLikeText(text) || text.length < 8) continue;
-      paragraphBlocks.push({
-        text,
-        x0: Math.min(...lines.map((l) => l.bbox.x0)),
-        y0: Math.min(...lines.map((l) => l.bbox.y0)),
-        x1: Math.max(...lines.map((l) => l.bbox.x1)),
-        y1: Math.max(...lines.map((l) => l.bbox.y1)),
-        lines: lines.length,
-      });
-    }
-  }
-  const merged: RawBlock[] = [...paragraphBlocks];
-  for (const candidate of groupLines(rawLines)) {
-    if (candidate.text.length < 10 && candidate.lines < 2) continue;
-    const overlaps = merged.some((b) => {
-      const ox = Math.min(candidate.x1, b.x1) - Math.max(candidate.x0, b.x0);
-      const oy = Math.min(candidate.y1, b.y1) - Math.max(candidate.y0, b.y0);
-      return ox > 0 && oy > 0;
-    });
-    if (!overlaps) merged.push(candidate);
-  }
-  let blocks = merged.filter(
-    (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.65,
+  let blocks = groupLines(rawLines).filter(
+    (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.7,
   );
   if (blocks.length === 0) {
     const relaxed = (result.data.lines ?? [])
       .map(lineInfo)
       .filter((l) => l.text.length >= 2 && looksLikeText(l.text));
     blocks = groupLines(relaxed).filter(
-      (b) =>
-        looksLikeText(b.text) &&
-        b.x1 - b.x0 < size.width * 0.65 &&
-        (b.text.length >= 10 || b.lines >= 2),
+      (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.7,
     );
   }
   if (blocks.length === 0) throw new Error("no speech found");
