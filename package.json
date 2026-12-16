@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
+    "@vercel/analytics": "^2.0.1",
     "bullmq": "^5.12.0",
     "ioredis": "^5.4.1",
     "jszip": "^3.10.1",

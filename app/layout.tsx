@@ -3,6 +3,7 @@ import "./globals.css";
 import { Shell } from "@/components/Shell";
 import { ToastProvider } from "@/components/Toasts";
 import { RegisterServiceWorker } from "@/components/Offline";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   title: "TheuzKingNovel — novels, mangás e manhwas gratuitos",
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ToastProvider>
           <Shell>{children}</Shell>
         </ToastProvider>
+        <Analytics />
       </body>
     </html>
   );
