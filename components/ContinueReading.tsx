@@ -79,8 +79,8 @@ export function ContinueReading() {
         <button
           type="button"
           onClick={() => removeItem(first.novel_id)}
-          aria-label={`Tirar ${first.novel_title} do Continuar de onde parou`}
-          title="Tirar do Continuar de onde parou"
+          aria-label={`Tirar ${first.novel_title} do Continuar de onde parou e do histórico`}
+          title="Tirar do Continuar de onde parou e do histórico"
           className="absolute right-2.5 top-2.5 rounded-full p-1.5 text-dim hover:bg-surface2 hover:text-foreground"
         >
           <X className="h-4 w-4" aria-hidden />
@@ -134,8 +134,8 @@ export function ContinueReading() {
                 <button
                   type="button"
                   onClick={() => removeItem(item.novel_id)}
-                  aria-label={`Tirar ${item.novel_title} do Continuar de onde parou`}
-                  title="Tirar do Continuar de onde parou"
+                  aria-label={`Tirar ${item.novel_title} do Continuar de onde parou e do histórico`}
+                  title="Tirar do Continuar de onde parou e do histórico"
                   className="shrink-0 rounded-full p-1.5 text-dim hover:bg-surface2 hover:text-foreground"
                 >
                   <X className="h-4 w-4" aria-hidden />
