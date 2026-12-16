@@ -173,7 +173,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v13-${cacheKey}`;
+  const cacheId = `tkn-speech-v14-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -270,7 +270,8 @@ export async function translatePageSpeech(
     .filter(
       (group) =>
         group.length >= 3 &&
-        group.reduce((s, w) => s + w.confidence, 0) / group.length >= 50,
+        (group.reduce((s, w) => s + w.confidence, 0) / group.length >= 42 ||
+          group.filter((w) => w.confidence > 60).length >= 3),
     )
     .map((group) => {
       const lineH =
