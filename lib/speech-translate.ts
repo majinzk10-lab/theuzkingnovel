@@ -38,12 +38,19 @@ interface TesseractResult {
   };
 }
 
+interface TesseractWorker {
+  setParameters: (params: Record<string, string>) => Promise<void>;
+  recognize: (image: string) => Promise<TesseractResult>;
+  terminate: () => Promise<void>;
+}
+
 interface TesseractGlobal {
   recognize: (
     image: string,
     lang: string,
     options?: Record<string, unknown>,
   ) => Promise<TesseractResult>;
+  createWorker: (lang: string) => Promise<TesseractWorker>;
 }
 
 let tesseractPromise: Promise<TesseractGlobal> | null = null;
@@ -312,9 +319,10 @@ export async function translatePageSpeech(
   // Segunda leitura, só para achar balões que a primeira perdeu:
   // entra apenas bloco novo, fora dos já encontrados, com os mesmos filtros.
   try {
-    await worker.setParameters({ tessedit_pageseg_mode: "11" });
-    const second = await worker.recognize(imageUrl);
-    await worker.setParameters({ tessedit_pageseg_mode: "3" });
+    const sparseWorker = await tesseract.createWorker(ocrLang);
+    await sparseWorker.setParameters({ tessedit_pageseg_mode: "11" });
+    const second = await sparseWorker.recognize(imageUrl);
+    await sparseWorker.terminate();
     const extraWords = (second.data.words ?? [])
       .map((w) => ({
         text: cleanText(w.text),
