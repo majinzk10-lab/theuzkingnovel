@@ -168,6 +168,16 @@ export async function POST(req: Request) {
         results.push({ number, status: "tradução removida" });
         continue;
       }
+      if (!text && item.title?.trim() && !(item.images?.length)) {
+        // Só renomear o capítulo (ex.: capítulos de imagem com nome de arquivo).
+        const { error } = await supabase
+          .from("chapters")
+          .update({ title: item.title.trim() })
+          .eq("id", chapter.id);
+        if (error) throw new Error(error.message);
+        results.push({ number, status: "título atualizado" });
+        continue;
+      }
       if (text) {
         if (chapter.is_translated && chapter.translated_text && !item.retranslate) {
           results.push({ number, status: "ignorado", detail: "já traduzido" });
