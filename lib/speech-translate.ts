@@ -175,12 +175,69 @@ async function upscaleImage(src: string): Promise<{ url: string; scale: number }
   return { url: canvas.toDataURL("image/jpeg", 0.92), scale };
 }
 
+/**
+ * Amostra os pixels da página para saber se uma palavra está sobre fundo
+ * claro (balão/caixa de narração) ou sobre o desenho. Palavra sobre o
+ * desenho (onomatopeia, marca d'água, ruído) não vira balão traduzido.
+ * Se a imagem não puder ser lida (CORS), devolve null e nada é filtrado.
+ */
+async function lightBackgroundSampler(
+  imageUrl: string,
+): Promise<((x0: number, y0: number, x1: number, y1: number) => boolean) | null> {
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = "anonymous";
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("image load failed"));
+      el.src = imageUrl;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const W = canvas.width;
+    const H = canvas.height;
+    const luminance = (x: number, y: number) => {
+      const xi = Math.max(0, Math.min(W - 1, Math.round(x)));
+      const yi = Math.max(0, Math.min(H - 1, Math.round(y)));
+      const i = (yi * W + xi) * 4;
+      return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+    };
+    return (x0, y0, x1, y1) => {
+      const pad = Math.max(3, (y1 - y0) * 0.25);
+      let light = 0;
+      let total = 0;
+      const steps = 7;
+      for (let i = 0; i <= steps; i++) {
+        const fx = x0 + ((x1 - x0) * i) / steps;
+        const fy = y0 + ((y1 - y0) * i) / steps;
+        for (const [px, py] of [
+          [fx, y0 - pad],
+          [fx, y1 + pad],
+          [x0 - pad, fy],
+          [x1 + pad, fy],
+        ] as const) {
+          total++;
+          if (luminance(px, py) > 185) light++;
+        }
+      }
+      return light / total >= 0.5;
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function translatePageSpeech(
   imageUrl: string,
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v16-${cacheKey}`;
+  const cacheId = `tkn-speech-v17-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -188,9 +245,10 @@ export async function translatePageSpeech(
     /* ignora */
   }
 
-  const [tesseract, size] = await Promise.all([
+  const [tesseract, size, onLightBackground] = await Promise.all([
     loadTesseract(),
     imageSize(imageUrl),
+    lightBackgroundSampler(imageUrl),
   ]);
   const ocrLang = OCR_LANG[sourceLanguage ?? ""] ?? "eng";
   const result = await tesseract.recognize(imageUrl, ocrLang);
@@ -229,9 +287,18 @@ export async function translatePageSpeech(
       x1: w.bbox.x1 / scale,
       y1: w.bbox.y1 / scale,
     }))
-    .filter((w) => w.text.length >= 1 && /\p{L}/u.test(w.text));
+    .filter((w) => w.text.length >= 1 && /\p{L}/u.test(w.text))
+    // Fora de balão/caixa clara é desenho: não entra na tradução.
+    .filter(
+      (w) =>
+        !onLightBackground ||
+        w.confidence >= 85 ||
+        onLightBackground(w.x0, w.y0, w.x1, w.y1),
+    );
   const words = allWords.filter(
-    (w) => w.confidence > 25 && looksLikeText(w.text) && w.text.length >= 2,
+    (w) =>
+      (w.confidence > 25 && looksLikeText(w.text) && w.text.length >= 2) ||
+      (w.confidence >= 60 && /^[\p{L}']+$/u.test(w.text)),
   );
 
   const parent = words.map((_, i) => i);
@@ -257,14 +324,16 @@ export async function translatePageSpeech(
   // Recupera palavrinhas fracas ("is", "we", "do") dentro da área do balão.
   const usedWords = new Set(words);
   for (const group of groups.values()) {
-    if (group.length < 3) continue;
+    if (group.length < 2) continue;
     const lineH = group.reduce((s, w) => s + (w.y1 - w.y0), 0) / group.length;
     const gx0 = Math.min(...group.map((w) => w.x0)) - lineH * 0.9;
     const gy0 = Math.min(...group.map((w) => w.y0)) - lineH * 0.9;
     const gx1 = Math.max(...group.map((w) => w.x1)) + lineH * 0.9;
     const gy1 = Math.max(...group.map((w) => w.y1)) + lineH * 0.9;
     for (const w of allWords) {
-      if (usedWords.has(w) || w.confidence <= 5) continue;
+      if (usedWords.has(w) || w.confidence <= 12) continue;
+      const wh = w.y1 - w.y0;
+      if (wh < lineH * 0.6 || wh > lineH * 1.5) continue;
       const cx = (w.x0 + w.x1) / 2;
       const cy = (w.y0 + w.y1) / 2;
       if (cx >= gx0 && cx <= gx1 && cy >= gy0 && cy <= gy1) {
@@ -314,7 +383,8 @@ export async function translatePageSpeech(
       (b) =>
         looksLikeText(b.text) &&
         b.text.length >= 8 &&
-        b.x1 - b.x0 < size.width * 0.7,
+        b.x1 - b.x0 < size.width * 0.7 &&
+        (!onLightBackground || onLightBackground(b.x0, b.y0, b.x1, b.y1)),
     );
   // Segunda leitura, só para achar balões que a primeira perdeu:
   // entra apenas bloco novo, fora dos já encontrados, com os mesmos filtros.
@@ -334,9 +404,11 @@ export async function translatePageSpeech(
       }))
       .filter(
         (w) =>
-          w.confidence > 30 &&
-          looksLikeText(w.text) &&
-          w.text.length >= 2 &&
+          ((w.confidence > 30 && looksLikeText(w.text) && w.text.length >= 2) ||
+            (w.confidence >= 60 && /^[\p{L}']+$/u.test(w.text))) &&
+          (!onLightBackground ||
+            w.confidence >= 85 ||
+            onLightBackground(w.x0, w.y0, w.x1, w.y1)) &&
           !blocks.some((b) => {
             const cx = (w.x0 + w.x1) / 2;
             const cy = (w.y0 + w.y1) / 2;
