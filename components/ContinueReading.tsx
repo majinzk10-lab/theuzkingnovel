@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, X } from "lucide-react";
+import { BookOpen, Info, X } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 
 interface HistoryItem {
@@ -15,8 +15,10 @@ interface HistoryItem {
 }
 
 /**
- * "Continuar de onde parou": cartão de borda roxa com mini-capa, capítulo,
- * % lido, barra de progresso roxa e botão "Ler capítulo N".
+ * "Continuar de onde parou": cada obra com a capa, capítulo e progresso,
+ * botão vermelho "Continuar" (vai direto ao capítulo) e botão "Ver obra"
+ * (abre a página da obra com sinopse e capítulos). O X tira a obra da
+ * lista e do histórico.
  */
 export function ContinueReading() {
   const [items, setItems] = useState<HistoryItem[]>([]);
@@ -69,82 +71,76 @@ export function ContinueReading() {
   }, []);
 
   if (items.length === 0) return null;
-  const [first, ...rest] = items;
-  const pct = Math.min(100, Math.max(0, Math.round(first.progress)));
 
   return (
     <section aria-label="Continuar de onde parou">
       <h2 className="section-title mb-3">Continuar de onde parou</h2>
-      <div className="relative rounded-2xl border border-primary/60 bg-surface p-4">
-        <button
-          type="button"
-          onClick={() => removeItem(first.novel_id)}
-          aria-label={`Tirar ${first.novel_title} do Continuar de onde parou e do histórico`}
-          title="Tirar do Continuar de onde parou e do histórico"
-          className="absolute right-2.5 top-2.5 rounded-full p-1.5 text-dim hover:bg-surface2 hover:text-foreground"
-        >
-          <X className="h-4 w-4" aria-hidden />
-        </button>
-        <div className="flex gap-3.5">
-          {first.cover_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={first.cover_url}
-              alt=""
-              loading="lazy"
-              className={`aspect-[2/3] w-14 shrink-0 rounded-lg object-cover ${
-                first.is_adult ? "blur-[3px]" : ""
-              }`}
-            />
-          ) : (
-            <div className="flex aspect-[2/3] w-14 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent/30 to-primary/40 p-1 text-center font-serif text-[10px] font-bold leading-tight">
-              {first.novel_title}
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-serif text-base font-bold">{first.novel_title}</p>
-            <p className="mt-0.5 text-[13px] text-dim">
-              Capítulo {first.chapter_number} · {pct}% lido
-            </p>
-            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface2">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-            </div>
-            <Link
-              href={`/ler/${first.novel_id}/${first.chapter_number}`}
-              className="btn-primary mt-3 px-3.5 py-2"
+      <ul className="space-y-3">
+        {items.map((item) => {
+          const pct = Math.min(100, Math.max(0, Math.round(item.progress)));
+          return (
+            <li
+              key={item.novel_id}
+              className="relative rounded-2xl border border-primary/60 bg-surface p-3.5"
             >
-              <BookOpen className="h-4 w-4" aria-hidden />
-              Ler capítulo {first.chapter_number}
-            </Link>
-          </div>
-        </div>
-        {rest.length > 0 && (
-          <ul className="mt-4 divide-y divide-line/70 border-t border-line/70">
-            {rest.map((item) => (
-              <li key={item.novel_id} className="flex items-center gap-1">
-                <Link
-                  href={`/ler/${item.novel_id}/${item.chapter_number}`}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2.5 text-sm hover:text-accent"
-                >
-                  <span className="truncate font-medium">{item.novel_title}</span>
-                  <span className="shrink-0 text-xs text-dim">
-                    Cap. {item.chapter_number} · {Math.round(item.progress)}%
-                  </span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => removeItem(item.novel_id)}
-                  aria-label={`Tirar ${item.novel_title} do Continuar de onde parou e do histórico`}
-                  title="Tirar do Continuar de onde parou e do histórico"
-                  className="shrink-0 rounded-full p-1.5 text-dim hover:bg-surface2 hover:text-foreground"
-                >
-                  <X className="h-4 w-4" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+              <button
+                type="button"
+                onClick={() => removeItem(item.novel_id)}
+                aria-label={`Tirar ${item.novel_title} do Continuar de onde parou e do histórico`}
+                title="Tirar do Continuar de onde parou e do histórico"
+                className="absolute right-2 top-2 rounded-full p-1.5 text-dim hover:bg-surface2 hover:text-foreground"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+              <div className="flex gap-3.5">
+                {item.cover_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.cover_url}
+                    alt={`Capa de ${item.novel_title}`}
+                    loading="lazy"
+                    className="aspect-[2/3] w-16 shrink-0 rounded-lg object-cover shadow"
+                  />
+                ) : (
+                  <div className="flex aspect-[2/3] w-16 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent/30 to-primary/40 p-1 text-center font-serif text-[10px] font-bold leading-tight shadow">
+                    {item.novel_title}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 pr-6">
+                  <p className="line-clamp-2 font-serif text-base font-bold leading-snug">
+                    {item.novel_title}
+                  </p>
+                  <p className="mt-0.5 text-[13px] text-dim">
+                    Capítulo {item.chapter_number} · {pct}% lido
+                  </p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface2">
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Link
+                      href={`/ler/${item.novel_id}/${item.chapter_number}`}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-2 text-sm font-semibold text-white shadow hover:bg-red-500"
+                    >
+                      <BookOpen className="h-4 w-4" aria-hidden />
+                      Continuar
+                    </Link>
+                    <Link
+                      href={`/obra/${item.novel_id}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface2 px-3.5 py-2 text-sm font-semibold hover:text-accent"
+                    >
+                      <Info className="h-4 w-4" aria-hidden />
+                      Ver obra
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
