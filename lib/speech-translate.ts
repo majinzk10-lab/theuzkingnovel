@@ -181,9 +181,24 @@ async function upscaleImage(src: string): Promise<{ url: string; scale: number }
  * desenho (onomatopeia, marca d'água, ruído) não vira balão traduzido.
  * Se a imagem não puder ser lida (CORS), devolve null e nada é filtrado.
  */
+type LightSampler = {
+  /** Anel ao redor da área (para palavras). */
+  around: (x0: number, y0: number, x1: number, y1: number) => boolean;
+  /** Anel + interior quase todo claro (para o bloco do balão). */
+  inside: (x0: number, y0: number, x1: number, y1: number) => boolean;
+  /** Estica a área para cobrir linhas de texto vizinhas no mesmo fundo branco. */
+  expand: (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    lineH: number,
+  ) => { x0: number; y0: number; x1: number; y1: number };
+};
+
 async function lightBackgroundSampler(
   imageUrl: string,
-): Promise<((x0: number, y0: number, x1: number, y1: number) => boolean) | null> {
+): Promise<LightSampler | null> {
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
@@ -207,7 +222,8 @@ async function lightBackgroundSampler(
       const i = (yi * W + xi) * 4;
       return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
     };
-    return (x0, y0, x1, y1) => {
+    const around = (x0: number, y0: number, x1: number, y1: number) => {
+      // Anel ao redor da área: balão/caixa tem fundo claro em volta.
       const pad = Math.max(3, (y1 - y0) * 0.25);
       let light = 0;
       let total = 0;
@@ -227,6 +243,91 @@ async function lightBackgroundSampler(
       }
       return light / total >= 0.5;
     };
+    const inside = (x0: number, y0: number, x1: number, y1: number) => {
+      if (!around(x0, y0, x1, y1)) return false;
+      // Interior: balão/caixa é quase todo branco por dentro; texto sobre
+      // o desenho (nota, onomatopeia) tem arte colorida misturada.
+      let insideLight = 0;
+      let insideTotal = 0;
+      const gx = 24;
+      const gy = 24;
+      for (let i = 0; i <= gx; i++) {
+        for (let j = 0; j <= gy; j++) {
+          insideTotal++;
+          const xi = Math.max(
+            0,
+            Math.min(W - 1, Math.round(x0 + ((x1 - x0) * i) / gx)),
+          );
+          const yi = Math.max(
+            0,
+            Math.min(H - 1, Math.round(y0 + ((y1 - y0) * j) / gy)),
+          );
+          const p = (yi * W + xi) * 4;
+          const r = data[p];
+          const g = data[p + 1];
+          const b = data[p + 2];
+          const mx = Math.max(r, g, b);
+          const sat = mx === 0 ? 0 : ((mx - Math.min(r, g, b)) / mx) * 255;
+          if (luminance(xi, yi) > 200 && sat < 45) insideLight++;
+        }
+      }
+      return insideLight / insideTotal >= 0.68;
+    };
+    const stripStats = (x0: number, y0: number, x1: number, y1: number) => {
+      let white = 0;
+      let dark = 0;
+      let total = 0;
+      const gx = 20;
+      const gy = 6;
+      for (let i = 0; i <= gx; i++) {
+        for (let j = 0; j <= gy; j++) {
+          total++;
+          const lum = luminance(
+            x0 + ((x1 - x0) * i) / gx,
+            y0 + ((y1 - y0) * j) / gy,
+          );
+          if (lum > 200) white++;
+          else if (lum < 110) dark++;
+        }
+      }
+      return { white: white / total, dark: dark / total };
+    };
+    const expand = (
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+      lineH: number,
+    ) => {
+      const step = Math.max(4, lineH * 0.55);
+      let box = { x0, y0, x1, y1 };
+      for (let round = 0; round < 3; round++) {
+        let grew = false;
+        const above = stripStats(box.x0, box.y0 - step, box.x1, box.y0);
+        if (above.white >= 0.55 && above.dark >= 0.02) {
+          box = { ...box, y0: box.y0 - step };
+          grew = true;
+        }
+        const below = stripStats(box.x0, box.y1, box.x1, box.y1 + step);
+        if (below.white >= 0.55 && below.dark >= 0.02) {
+          box = { ...box, y1: box.y1 + step };
+          grew = true;
+        }
+        const left = stripStats(box.x0 - step, box.y0, box.x0, box.y1);
+        if (left.white >= 0.55 && left.dark >= 0.02) {
+          box = { ...box, x0: box.x0 - step };
+          grew = true;
+        }
+        const right = stripStats(box.x1, box.y0, box.x1 + step, box.y1);
+        if (right.white >= 0.55 && right.dark >= 0.02) {
+          box = { ...box, x1: box.x1 + step };
+          grew = true;
+        }
+        if (!grew) break;
+      }
+      return box;
+    };
+    return { around, inside, expand };
   } catch {
     return null;
   }
@@ -237,7 +338,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v17-${cacheKey}`;
+  const cacheId = `tkn-speech-v19-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -293,7 +394,7 @@ export async function translatePageSpeech(
       (w) =>
         !onLightBackground ||
         w.confidence >= 85 ||
-        onLightBackground(w.x0, w.y0, w.x1, w.y1),
+        onLightBackground.around(w.x0, w.y0, w.x1, w.y1),
     );
   const words = allWords.filter(
     (w) =>
@@ -351,7 +452,13 @@ export async function translatePageSpeech(
       const longWords = group.filter((w) => w.text.length >= 4).length;
       return (avgConf >= 42 || strongWords >= 3) && longWords >= 2;
     })
-    .map((group) => {
+    .map((rawGroup) => {
+      // Descarta restinhos do desenho bem menores que a letra do balão.
+      const heights = rawGroup.map((w) => w.y1 - w.y0).sort((a, b) => a - b);
+      const medianH = heights[Math.floor(heights.length / 2)] ?? 0;
+      const group = rawGroup.filter(
+        (w) => w.y1 - w.y0 >= medianH * 0.55 || w.confidence >= 50,
+      );
       const lineH =
         group.reduce((sum, w) => sum + (w.y1 - w.y0), 0) / group.length;
       // Linhas de verdade: agrupa por centro vertical próximo e ordena.
@@ -384,8 +491,18 @@ export async function translatePageSpeech(
         looksLikeText(b.text) &&
         b.text.length >= 8 &&
         b.x1 - b.x0 < size.width * 0.7 &&
-        (!onLightBackground || onLightBackground(b.x0, b.y0, b.x1, b.y1)),
-    );
+        (!onLightBackground || onLightBackground.inside(b.x0, b.y0, b.x1, b.y1)),
+    )
+    .map((b) => {
+      if (!onLightBackground) return b;
+      const lineH = (b.y1 - b.y0) / Math.max(1, b.lines);
+      const grown = onLightBackground.expand(b.x0, b.y0, b.x1, b.y1, lineH);
+      return {
+        ...b,
+        ...grown,
+        lines: Math.max(b.lines, Math.round((grown.y1 - grown.y0) / lineH)),
+      };
+    });
   // Segunda leitura, só para achar balões que a primeira perdeu:
   // entra apenas bloco novo, fora dos já encontrados, com os mesmos filtros.
   try {
@@ -408,7 +525,7 @@ export async function translatePageSpeech(
             (w.confidence >= 60 && /^[\p{L}']+$/u.test(w.text))) &&
           (!onLightBackground ||
             w.confidence >= 85 ||
-            onLightBackground(w.x0, w.y0, w.x1, w.y1)) &&
+            onLightBackground.around(w.x0, w.y0, w.x1, w.y1)) &&
           !blocks.some((b) => {
             const cx = (w.x0 + w.x1) / 2;
             const cy = (w.y0 + w.y1) / 2;
@@ -455,14 +572,35 @@ export async function translatePageSpeech(
           .join(" "),
       );
       if (!looksLikeText(text) || text.length < 8) continue;
-      blocks.push({
+      const raw = {
         text,
         x0: Math.min(...group.map((w) => w.x0)),
         y0: Math.min(...group.map((w) => w.y0)),
         x1: Math.max(...group.map((w) => w.x1)),
         y1: Math.max(...group.map((w) => w.y1)),
         lines: Math.max(1, linesArr.length),
-      });
+      };
+      if (
+        onLightBackground &&
+        !onLightBackground.inside(raw.x0, raw.y0, raw.x1, raw.y1)
+      )
+        continue;
+      if (onLightBackground) {
+        const grown = onLightBackground.expand(
+          raw.x0,
+          raw.y0,
+          raw.x1,
+          raw.y1,
+          lineH,
+        );
+        blocks.push({
+          ...raw,
+          ...grown,
+          lines: Math.max(raw.lines, Math.round((grown.y1 - grown.y0) / lineH)),
+        });
+      } else {
+        blocks.push(raw);
+      }
     }
   } catch {
     // A primeira leitura já vale; a segunda é só reforço.
