@@ -153,6 +153,21 @@ export function Reader({
   const [browserParagraphs, setBrowserParagraphs] = useState<string[] | null>(null);
   const [browserTranslating, setBrowserTranslating] = useState(false);
   useEffect(() => {
+    // Marca o idioma da página como o do capítulo: assim o navegador
+    // que instalou o app (Chrome, Firefox…) oferece a tradução dele.
+    const root = document.documentElement;
+    const previousLang = root.lang;
+    if (version === "navegador" || version === "original") {
+      root.lang = originalLanguage ?? "en";
+    } else {
+      root.lang = "pt-BR";
+    }
+    return () => {
+      root.lang = previousLang;
+    };
+  }, [version, originalLanguage]);
+
+  useEffect(() => {
     if (version !== "navegador") {
       setBrowserParagraphs(null);
       return;
