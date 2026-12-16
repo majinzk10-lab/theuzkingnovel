@@ -111,48 +111,51 @@ export async function translateParagraphs(
   const browserTranslator = sl !== "auto" ? await createBrowserTranslator(sl) : null;
   const result = [...paragraphs];
   let translatedAny = false;
+  let failures = 0;
 
-  const batches: number[][] = [];
-  let current: number[] = [];
-  let size = 0;
-  paragraphs.forEach((p, i) => {
-    if (size + p.length > 1400 && current.length > 0) {
-      batches.push(current);
-      current = [];
-      size = 0;
-    }
-    current.push(i);
-    size += p.length + 2;
-  });
-  if (current.length > 0) batches.push(current);
-
-  for (const batch of batches) {
-    const joined = batch.map((i) => paragraphs[i]).join("\n\n");
-    let translated: string | null = null;
+  // Parágrafo a parágrafo (sem juntar), para a tradução nunca desalinhar.
+  const translateOne = async (text: string): Promise<string> => {
     if (browserTranslator) {
       try {
-        translated = await browserTranslator.translate(joined);
+        return await browserTranslator.translate(text);
       } catch {
-        translated = null;
+        /* tenta o próximo */
       }
     }
-    if (!translated) {
+    try {
+      return await translateViaGoogle(text, sl);
+    } catch {
+      /* tenta o próximo */
+    }
+    if (sl !== "auto") return translateViaMyMemory(text, sl);
+    throw new Error("all translators failed");
+  };
+
+  const CONCURRENCY = 4;
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < paragraphs.length) {
+      const i = nextIndex++;
+      const original = paragraphs[i];
+      // Pula códigos/marcas d'água (sequências longas sem espaços).
+      if (/^\S{40,}$/.test(original)) continue;
       try {
-        translated = await translateViaGoogle(joined, sl);
+        const translated = await translateOne(original);
+        if (translated && translated.trim() !== original.trim()) {
+          result[i] = translated.trim();
+          translatedAny = true;
+        }
       } catch {
-        translated = null;
+        failures++;
       }
+      onProgress([...result]);
     }
-    if (!translated && sl !== "auto") {
-      translated = await translateViaMyMemory(joined, sl);
-    }
-    if (!translated) throw new Error("all translators failed");
-    translatedAny = true;
-    const parts = translated.split(/\n\s*\n/);
-    batch.forEach((idx, j) => {
-      if (parts[j]) result[idx] = parts[j].trim();
-    });
-    onProgress([...result]);
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, paragraphs.length) }, worker),
+  );
+  if (!translatedAny || failures > paragraphs.length / 2) {
+    throw new Error("translation mostly failed");
   }
 
   if (!translatedAny) throw new Error("nothing translated");
