@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { parseCbzFiles, parseEpub, type EpubImportResult } from "@/lib/epub";
+import { splitTxtIntoChapters } from "@/lib/txt-import";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { GENRES } from "@/lib/types";
 import { Upload } from "lucide-react";
@@ -14,7 +15,18 @@ interface Parsed {
   language?: string;
   coverDataUrl?: string;
   chapters: { number: number; title: string; text: string; images?: string[] }[];
-  format: "epub";
+  format: "epub" | "txt";
+}
+
+/** Lê um .txt tentando UTF-8 e caindo para windows-1252 (acentos antigos). */
+async function readTxtFile(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const utf8 = new TextDecoder("utf-8").decode(buf);
+  const bad = (utf8.match(/\uFFFD/g) ?? []).length;
+  if (bad > Math.max(4, utf8.length / 500)) {
+    return new TextDecoder("windows-1252").decode(buf);
+  }
+  return utf8;
 }
 
 
@@ -95,7 +107,47 @@ export function AddNovelForm() {
   async function onFiles(files: File[]) {
     setBusy(true);
     try {
-      if (files.some((f) => /\.(cbz|zip)$/i.test(f.name))) {
+      if (files.some((f) => /\.txt$/i.test(f.name))) {
+        // Novel em .txt: um arquivo com capítulos por título, ou vários
+        // arquivos (um por capítulo). Os capítulos são detectados pelos
+        // títulos ("Capítulo 1", "Chapter 2"...); sem títulos, o texto é
+        // fatiado em partes.
+        const txtFiles = files
+          .filter((f) => /\.txt$/i.test(f.name))
+          .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { numeric: true }));
+        let title: string | undefined;
+        let author: string | undefined;
+        const chapters: Parsed["chapters"] = [];
+        for (const file of txtFiles) {
+          const raw = await readTxtFile(file);
+          const result = splitTxtIntoChapters(raw);
+          if (!title && result.title) title = result.title;
+          if (!author && result.author) author = result.author;
+          for (const c of result.chapters) {
+            const fallbackTitle =
+              txtFiles.length > 1 && /^Capítulo \d+$/.test(c.title)
+                ? file.name.replace(/\.txt$/i, "")
+                : c.title;
+            chapters.push({
+              number: chapters.length + 1,
+              title: fallbackTitle,
+              text: c.text,
+            });
+          }
+        }
+        if (chapters.length === 0) {
+          throw new Error("Não encontrei capítulos nesse .txt. Confira se o arquivo tem texto.");
+        }
+        const result: EpubImportResult = { title, author, chapters };
+        setParsed({ ...result, format: "txt" });
+        setTitle(result.title ?? txtFiles[0].name.replace(/\.txt$/i, ""));
+        setAuthor(result.author ?? "");
+        setWorkType("Novel");
+        const detected = autoDetect(result, "Novel");
+        setGenres(detected.tags);
+        setIsAdult(detected.adult);
+        toast(`TXT lido: ${chapters.length} capítulo(s) detectado(s). Confira a prévia abaixo.`, "success");
+      } else if (files.some((f) => /\.(cbz|zip)$/i.test(f.name))) {
         const result = await parseCbzFiles(files);
         setParsed({ ...result, format: "epub" });
         setTitle(result.title ?? "");
@@ -121,7 +173,7 @@ export function AddNovelForm() {
         setIsAdult(detected.adult);
         toast(`EPUB lido: ${result.chapters.length} capítulo(s) em texto.`, "success");
       } else {
-        throw new Error("Envie um EPUB ou arquivos CBZ/ZIP por capítulo.");
+        throw new Error("Envie um EPUB, um TXT ou arquivos CBZ/ZIP por capítulo.");
       }
     } catch (err) {
       toast(err instanceof Error ? err.message : "Falha ao ler o arquivo.", "error");
@@ -133,7 +185,7 @@ export function AddNovelForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!parsed) {
-      toast("Escolha primeiro o arquivo EPUB.", "error");
+      toast("Escolha primeiro o arquivo (EPUB, TXT ou CBZ).", "error");
       return;
     }
     if (!existingNovel && !rightsType) {
@@ -337,15 +389,16 @@ export function AddNovelForm() {
         <p className="section-title">Novel, mangá, manhwa e manhua</p>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
           Envie um EPUB (novel em texto para traduzir, ou mangá/manhwa/
-          manhua em imagens) ou vários CBZ/ZIP, um por capítulo.
+          manhua em imagens), um TXT de novel (capítulos detectados pelos
+          títulos) ou vários CBZ/ZIP, um por capítulo.
         </p>
 
         <label className="btn-primary mt-4 cursor-pointer">
           <Upload className="h-4 w-4" aria-hidden />
-          {busy ? "Lendo arquivo…" : "Escolher EPUB ou CBZ"}
+          {busy ? "Lendo arquivo…" : "Escolher EPUB, TXT ou CBZ"}
           <input
             type="file"
-            accept=".epub,.cbz,.zip,application/epub+zip,application/zip"
+            accept=".epub,.txt,.cbz,.zip,application/epub+zip,application/zip,text/plain"
             multiple
             className="hidden"
             onChange={(e) => {

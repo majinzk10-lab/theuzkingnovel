@@ -20,7 +20,7 @@ export const GUIDE_STEPS = [
   },
   {
     title: "4. Adicione uma obra",
-    body: "Em Adicionar, envie um EPUB (novel em texto, ou mangá/manhwa/manhua em imagens) ou vários CBZ/ZIP, um por capítulo. O site detecta nome, sinopse, tipo e tags sozinho, e você escolhe a capa: do arquivo, enviada por você ou gerada por IA. Direitos por caixinha: só obras próprias, licenciadas, autorizadas ou em domínio público.",
+    body: "Em Adicionar, envie um EPUB (novel em texto, ou mangá/manhwa/manhua em imagens), um TXT de novel (os capítulos são detectados pelos títulos, tipo “Capítulo 1”) ou vários CBZ/ZIP, um por capítulo. O site detecta nome, sinopse, tipo e tags sozinho, e você escolhe a capa: do arquivo, enviada por você ou gerada por IA. Direitos por caixinha: só obras próprias, licenciadas, autorizadas ou em domínio público.",
     href: "/adicionar",
     cta: "Adicionar obra",
   },
