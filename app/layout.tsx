@@ -11,8 +11,8 @@ export const metadata: Metadata = {
     "Leitura gratuita de novels, mangás, manhwas e manhuas próprios, licenciados, autorizados ou em domínio público. Tradução pelo navegador e capa gerada por IA.",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/icons/icon-192.png",
-    apple: "/icons/icon-192.png",
+    icon: "/logo.svg",
+    apple: "/logo.svg",
   },
 };
 
