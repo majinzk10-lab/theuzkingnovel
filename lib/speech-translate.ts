@@ -167,7 +167,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v5-${cacheKey}`;
+  const cacheId = `tkn-speech-v6-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -230,9 +230,27 @@ export async function translatePageSpeech(
         line.text.length >= 3 && line.confidence > 50 && looksLikeText(line.text),
     );
 
-  const blocks = (paragraphBlocks.length > 0 ? paragraphBlocks : groupLines(rawLines)).filter(
-    (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.85,
+  // Junta parágrafos e linhas agrupadas, sem duplicar balões sobrepostos.
+  const merged: RawBlock[] = [...paragraphBlocks];
+  for (const candidate of groupLines(rawLines)) {
+    const overlaps = merged.some((b) => {
+      const ox = Math.min(candidate.x1, b.x1) - Math.max(candidate.x0, b.x0);
+      const oy = Math.min(candidate.y1, b.y1) - Math.max(candidate.y0, b.y0);
+      return ox > 0 && oy > 0;
+    });
+    if (!overlaps) merged.push(candidate);
+  }
+  let blocks = merged.filter(
+    (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.9,
   );
+  if (blocks.length === 0) {
+    // Última tentativa com filtros mais leves.
+    const relaxed = (result.data.lines ?? [])
+      .map(lineInfo)
+      .filter((l) => l.text.length >= 2 && looksLikeText(l.text));
+    blocks = groupLines(relaxed).filter((b) => looksLikeText(b.text));
+  }
+  if (blocks.length === 0) throw new Error("no speech found");
   const translated: SpeechBlock[] = [];
   for (const block of blocks) {
     let text = block.text;
