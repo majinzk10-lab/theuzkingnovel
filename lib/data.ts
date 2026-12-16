@@ -36,13 +36,25 @@ export async function listChapters(novelId: string): Promise<
 > {
   const supabase = getServerSupabase();
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from("chapters")
-    .select("id, number, title, is_translated, published_at")
-    .eq("novel_id", novelId)
-    .order("number", { ascending: true });
-  if (error) return [];
-  return data ?? [];
+  // Paginação: obras com mais de 1000 capítulos esbarrariam no limite
+  // padrão de linhas do PostgREST e a lista viria cortada.
+  const all: Pick<
+    Chapter,
+    "id" | "number" | "title" | "is_translated" | "published_at"
+  >[] = [];
+  const PAGE = 1000;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("chapters")
+      .select("id, number, title, is_translated, published_at")
+      .eq("novel_id", novelId)
+      .order("number", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) return all;
+    all.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
+  return all;
 }
 
 export async function getChapter(
@@ -127,30 +139,34 @@ export async function getNovelStats(
   }
   const supabase = getServerSupabase();
   if (!supabase || novelIds.length === 0) return stats;
-  const [{ data: chapters }, { data: ratings }] = await Promise.all([
-    supabase
-      .from("chapters")
-      .select("novel_id, is_translated")
-      .in("novel_id", novelIds),
-    supabase.from("ratings").select("novel_id, score").in("novel_id", novelIds),
-  ]);
-  for (const row of chapters ?? []) {
-    const entry = stats.get(row.novel_id as string);
-    if (!entry) continue;
-    entry.chapters_count += 1;
-    if (row.is_translated) entry.translated_count += 1;
-  }
-  const sums = new Map<string, number>();
-  for (const row of ratings ?? []) {
-    const entry = stats.get(row.novel_id as string);
-    if (!entry) continue;
-    entry.rating_count += 1;
-    sums.set(row.novel_id as string, (sums.get(row.novel_id as string) ?? 0) + (row.score as number));
-  }
-  for (const [id, sum] of sums) {
-    const entry = stats.get(id);
-    if (entry && entry.rating_count > 0) entry.rating_avg = sum / entry.rating_count;
-  }
+  // Contagens exatas por obra: uma consulta única com .in() esbarra no
+  // limite de 1000 linhas do PostgREST e truncava os números dos cards
+  // (obras grandes apareciam com 0 ou contagem parcial na home).
+  await Promise.all(
+    novelIds.map(async (id) => {
+      const entry = stats.get(id);
+      if (!entry) return;
+      const [chaptersRes, translatedRes, ratingsRes] = await Promise.all([
+        supabase
+          .from("chapters")
+          .select("id", { count: "exact", head: true })
+          .eq("novel_id", id),
+        supabase
+          .from("chapters")
+          .select("id", { count: "exact", head: true })
+          .eq("novel_id", id)
+          .eq("is_translated", true),
+        supabase.from("ratings").select("score").eq("novel_id", id),
+      ]);
+      entry.chapters_count = chaptersRes.count ?? 0;
+      entry.translated_count = translatedRes.count ?? 0;
+      const scores = (ratingsRes.data ?? []).map((r) => r.score as number);
+      entry.rating_count = scores.length;
+      if (scores.length > 0) {
+        entry.rating_avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+      }
+    }),
+  );
   return stats;
 }
 
