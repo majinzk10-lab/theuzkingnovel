@@ -26,6 +26,12 @@ interface TesseractResult {
   data: {
     words?: TesseractWord[];
     lines?: Array<{ words: TesseractWord[]; bbox: TesseractWord["bbox"] }>;
+    blocks?: Array<{
+      paragraphs: Array<{
+        lines: Array<{ words: TesseractWord[]; bbox: TesseractWord["bbox"] }>;
+        bbox: TesseractWord["bbox"];
+      }>;
+    }>;
   };
 }
 
@@ -87,21 +93,26 @@ interface RawBlock {
   y1: number;
 }
 
-/** Agrupa linhas próximas (mesmo balão) em blocos de fala. */
+/** Agrupa linhas do mesmo balão: só junta linhas coladas e alinhadas. */
 function groupLines(
   lines: Array<{ text: string; bbox: TesseractWord["bbox"] }>,
-  pageWidth: number,
 ): RawBlock[] {
   const blocks: RawBlock[] = [];
   const sorted = [...lines].sort((a, b) => a.bbox.y0 - b.bbox.y0 || a.bbox.x0 - b.bbox.x0);
   for (const line of sorted) {
     const lineHeight = line.bbox.y1 - line.bbox.y0;
+    const lineWidth = line.bbox.x1 - line.bbox.x0;
+    const lineCenter = (line.bbox.x0 + line.bbox.x1) / 2;
     const target = blocks.find((b) => {
       const verticalGap = line.bbox.y0 - b.y1;
-      const horizontalOverlap =
+      const blockWidth = b.x1 - b.x0;
+      const blockCenter = (b.x0 + b.x1) / 2;
+      const overlap =
         Math.min(line.bbox.x1, b.x1) - Math.max(line.bbox.x0, b.x0);
-      const sameColumn = horizontalOverlap > -pageWidth * 0.08;
-      return verticalGap >= -lineHeight && verticalGap < lineHeight * 1.6 && sameColumn;
+      const aligned =
+        overlap > Math.min(lineWidth, blockWidth) * 0.35 ||
+        Math.abs(lineCenter - blockCenter) < Math.min(lineWidth, blockWidth) * 0.6;
+      return verticalGap >= -lineHeight * 0.5 && verticalGap < lineHeight * 0.9 && aligned;
     });
     if (target) {
       target.text += ` ${line.text}`;
@@ -122,12 +133,41 @@ function groupLines(
   return blocks;
 }
 
+/** Remove símbolos soltos das pontas e espaços repetidos. */
+function cleanText(text: string): string {
+  return text
+    .replace(/[^\p{L}\p{N}\s.,!?…'"()-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[^A-Za-zÀ-ÿ0-9]+/, "")
+    .trim();
+}
+
+/** Amplia a página 2x num canvas: o OCR lê bem melhor as letras. */
+async function upscaleImage(src: string): Promise<{ url: string; scale: number }> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = "anonymous";
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("image load failed"));
+    el.src = src;
+  });
+  const scale = img.naturalWidth >= 2000 ? 1 : 2;
+  if (scale === 1) return { url: src, scale };
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth * scale;
+  canvas.height = img.naturalHeight * scale;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return { url: src, scale: 1 };
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return { url: canvas.toDataURL("image/jpeg", 0.92), scale };
+}
+
 export async function translatePageSpeech(
   imageUrl: string,
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v4-${cacheKey}`;
+  const cacheId = `tkn-speech-v5-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -135,30 +175,64 @@ export async function translatePageSpeech(
     /* ignora */
   }
 
-  const [tesseract, size] = await Promise.all([
+  const [tesseract, size, upscaled] = await Promise.all([
     loadTesseract(),
     imageSize(imageUrl),
+    upscaleImage(imageUrl),
   ]);
   const ocrLang = OCR_LANG[sourceLanguage ?? ""] ?? "eng";
-  const result = await tesseract.recognize(imageUrl, ocrLang);
+  const result = await tesseract.recognize(upscaled.url, ocrLang);
+  const scale = upscaled.scale;
   const looksLikeText = (text: string) => {
     const letters = (text.match(/\p{L}/gu) ?? []).length;
     return letters >= 3 && letters / text.length >= 0.55;
   };
+  const lineInfo = (line: { words: TesseractWord[]; bbox: TesseractWord["bbox"] }) => ({
+    text: cleanText(
+      line.words
+        .filter((w) => w.confidence > 35)
+        .map((w) => w.text)
+        .join(" "),
+    ),
+    bbox: {
+      x0: line.bbox.x0 / scale,
+      y0: line.bbox.y0 / scale,
+      x1: line.bbox.x1 / scale,
+      y1: line.bbox.y1 / scale,
+    },
+    confidence:
+      line.words.reduce((sum, w) => sum + w.confidence, 0) /
+      Math.max(1, line.words.length),
+  });
+
+  // Parágrafos do OCR costumam ser os balões; se não vierem, usa linhas.
+  const paragraphBlocks: RawBlock[] = [];
+  for (const block of result.data.blocks ?? []) {
+    for (const paragraph of block.paragraphs) {
+      const lines = paragraph.lines.map(lineInfo).filter((l) => l.text.length >= 2);
+      if (lines.length === 0) continue;
+      const text = cleanText(lines.map((l) => l.text).join(" "));
+      if (!looksLikeText(text)) continue;
+      paragraphBlocks.push({
+        text,
+        x0: Math.min(...lines.map((l) => l.bbox.x0)),
+        y0: Math.min(...lines.map((l) => l.bbox.y0)),
+        x1: Math.max(...lines.map((l) => l.bbox.x1)),
+        y1: Math.max(...lines.map((l) => l.bbox.y1)),
+      });
+    }
+  }
+
   const rawLines = (result.data.lines ?? [])
-    .map((line) => ({
-      text: line.words.map((w) => w.text).join(" ").trim(),
-      bbox: line.bbox,
-      confidence:
-        line.words.reduce((sum, w) => sum + w.confidence, 0) /
-        Math.max(1, line.words.length),
-    }))
+    .map(lineInfo)
     .filter(
       (line) =>
-        line.text.length >= 3 && line.confidence > 55 && looksLikeText(line.text),
+        line.text.length >= 3 && line.confidence > 50 && looksLikeText(line.text),
     );
 
-  const blocks = groupLines(rawLines, size.width).filter((b) => looksLikeText(b.text));
+  const blocks = (paragraphBlocks.length > 0 ? paragraphBlocks : groupLines(rawLines)).filter(
+    (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.85,
+  );
   const translated: SpeechBlock[] = [];
   for (const block of blocks) {
     let text = block.text;
