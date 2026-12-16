@@ -49,7 +49,7 @@ function paragraphsEmpty(images: ChapterImage[], text: string) {
 function SpeechBalloon({ block }: { block: SpeechBlock }) {
   const textRef = useRef<HTMLSpanElement>(null);
   const lineHeightCqw = (block.height * block.aspect) / Math.max(1, block.lines);
-  const initialSize = Math.max(1.1, lineHeightCqw * 0.88);
+  const initialSize = Math.max(1.1, lineHeightCqw * 1.02);
   const [fontSize, setFontSize] = useState(initialSize);
   useEffect(() => {
     const el = textRef.current;
@@ -64,6 +64,18 @@ function SpeechBalloon({ block }: { block: SpeechBlock }) {
     ) {
       size -= 0.08;
       el.style.fontSize = `${size}cqw`;
+      guard++;
+    }
+    // Se sobrou espaço (tradução mais curta), cresce até preencher o balão.
+    guard = 0;
+    while (size < initialSize * 1.4 && guard < 30) {
+      const next = size + 0.08;
+      el.style.fontSize = `${next}cqw`;
+      if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) {
+        el.style.fontSize = `${size}cqw`;
+        break;
+      }
+      size = next;
       guard++;
     }
     setFontSize(size);

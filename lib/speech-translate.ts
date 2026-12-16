@@ -299,29 +299,29 @@ async function lightBackgroundSampler(
       y1: number,
       lineH: number,
     ) => {
+      // Só cresce para cima/baixo (linhas vizinhas), no máximo ~1 linha
+      // para cada lado, e só se a faixa parecer linha de texto em fundo
+      // branco — nunca para dentro do desenho.
       const step = Math.max(4, lineH * 0.55);
+      const maxGrow = lineH * 1.1;
       let box = { x0, y0, x1, y1 };
-      for (let round = 0; round < 3; round++) {
+      const looksLikeTextLine = (s: { white: number; dark: number }) =>
+        s.white >= 0.8 && s.dark >= 0.02 && s.dark <= 0.3;
+      for (let round = 0; round < 2; round++) {
         let grew = false;
-        const above = stripStats(box.x0, box.y0 - step, box.x1, box.y0);
-        if (above.white >= 0.55 && above.dark >= 0.02) {
-          box = { ...box, y0: box.y0 - step };
-          grew = true;
+        if (y0 - box.y0 < maxGrow) {
+          const above = stripStats(box.x0, box.y0 - step, box.x1, box.y0);
+          if (looksLikeTextLine(above)) {
+            box = { ...box, y0: box.y0 - step };
+            grew = true;
+          }
         }
-        const below = stripStats(box.x0, box.y1, box.x1, box.y1 + step);
-        if (below.white >= 0.55 && below.dark >= 0.02) {
-          box = { ...box, y1: box.y1 + step };
-          grew = true;
-        }
-        const left = stripStats(box.x0 - step, box.y0, box.x0, box.y1);
-        if (left.white >= 0.55 && left.dark >= 0.02) {
-          box = { ...box, x0: box.x0 - step };
-          grew = true;
-        }
-        const right = stripStats(box.x1, box.y0, box.x1 + step, box.y1);
-        if (right.white >= 0.55 && right.dark >= 0.02) {
-          box = { ...box, x1: box.x1 + step };
-          grew = true;
+        if (box.y1 - y1 < maxGrow) {
+          const below = stripStats(box.x0, box.y1, box.x1, box.y1 + step);
+          if (looksLikeTextLine(below)) {
+            box = { ...box, y1: box.y1 + step };
+            grew = true;
+          }
         }
         if (!grew) break;
       }
@@ -338,7 +338,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v19-${cacheKey}`;
+  const cacheId = `tkn-speech-v20-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -497,11 +497,7 @@ export async function translatePageSpeech(
       if (!onLightBackground) return b;
       const lineH = (b.y1 - b.y0) / Math.max(1, b.lines);
       const grown = onLightBackground.expand(b.x0, b.y0, b.x1, b.y1, lineH);
-      return {
-        ...b,
-        ...grown,
-        lines: Math.max(b.lines, Math.round((grown.y1 - grown.y0) / lineH)),
-      };
+      return { ...b, ...grown };
     });
   // Segunda leitura, só para achar balões que a primeira perdeu:
   // entra apenas bloco novo, fora dos já encontrados, com os mesmos filtros.
@@ -593,11 +589,7 @@ export async function translatePageSpeech(
           raw.y1,
           lineH,
         );
-        blocks.push({
-          ...raw,
-          ...grown,
-          lines: Math.max(raw.lines, Math.round((grown.y1 - grown.y0) / lineH)),
-        });
+        blocks.push({ ...raw, ...grown });
       } else {
         blocks.push(raw);
       }
