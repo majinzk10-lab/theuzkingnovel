@@ -7,7 +7,7 @@ import { Lock, Send } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { LOGO_DATA_URI } from "@/lib/logo-data";
 
-const TELEGRAM_URL = "https://t.me/TheuzKaiser";
+const TELEGRAM_URL = "https://t.me/TKNovelsAcessoBot";
 
 /**
  * Tela de acesso do site privado: quem não liberou o acesso fica aqui,
@@ -108,7 +108,7 @@ export function AccessGate() {
         rel="noreferrer"
         className="btn-primary mt-4 inline-flex px-5"
       >
-        <Send className="h-4 w-4" aria-hidden /> Pedir acesso no Telegram (@TheuzKaiser)
+        <Send className="h-4 w-4" aria-hidden /> Pedir acesso no Telegram (@TKNovelsAcessoBot)
       </a>
 
       {state === "loading" && <p className="mt-8 text-sm text-dim">Verificando sua conta…</p>}
