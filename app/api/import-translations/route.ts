@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
 import { findModelContamination } from "@/lib/server/translation-core";
 import { checkParagraphs } from "@/lib/language";
+import { isAdmin } from "@/lib/server/admin";
 
 export const maxDuration = 300;
 
@@ -42,13 +43,24 @@ export async function POST(req: Request) {
   const supabase = getServiceSupabase();
   const { data: novel } = await supabase
     .from("novels")
-    .select("id, owner_id, title")
+    .select("id, owner_id, title, translation_status")
     .eq("id", body.novelId)
     .maybeSingle();
   if (!novel) return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
   if (novel.owner_id !== user.id) {
     return NextResponse.json(
       { error: "Só o dono da obra pode importar traduções para ela." },
+      { status: 403 },
+    );
+  }
+  // Importar tradução pronta também é traduzir: precisa da aprovação
+  // do admin (o próprio admin sempre pode).
+  if (novel.translation_status !== "approved" && !(await isAdmin(user.id))) {
+    return NextResponse.json(
+      {
+        error:
+          "A tradução desta obra aguarda aprovação do admin. Enquanto isso, a leitura é com o tradutor do navegador.",
+      },
       { status: 403 },
     );
   }
@@ -114,10 +126,17 @@ export async function POST(req: Request) {
         }
       }
       // Imagens das cenas (opcional): sobem para o bucket privado e
-      // aparecem no meio do capítulo, no parágrafo indicado.
-      for (const image of item.images ?? []) {
+      // aparecem no meio do capítulo, no parágrafo indicado. Importar
+      // imagens substitui as antigas do capítulo (limpa, por exemplo,
+      // imagens pretas de gerações anteriores).
+      const validImages = (item.images ?? []).filter(
+        (image) => Buffer.from(image.base64, "base64").length >= 20_000,
+      );
+      if (validImages.length > 0) {
+        await supabase.from("chapter_images").delete().eq("chapter_id", chapter.id);
+      }
+      for (const image of validImages) {
         const buf = Buffer.from(image.base64, "base64");
-        if (buf.length < 20_000) continue; // imagem preta/vazia não entra
         const path = `${user.id}/${novel.id}/${chapter.id}/${image.paragraphIndex}.jpg`;
         const { error: upError } = await supabase.storage
           .from("chapter-images")

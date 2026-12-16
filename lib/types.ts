@@ -10,6 +10,7 @@ export interface Novel {
   status: string;
   is_adult: boolean;
   published: boolean;
+  translation_status?: string;
   created_at: string;
   updated_at: string;
   views_count?: number;

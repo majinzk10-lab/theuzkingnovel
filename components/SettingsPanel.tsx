@@ -33,7 +33,7 @@ export function SettingsPanel() {
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [deduping, setDeduping] = useState(false);
   const [myNovels, setMyNovels] = useState<
-    { id: string; title: string; published: boolean; review_status: string }[]
+    { id: string; title: string; published: boolean; translation_status: string }[]
   >([]);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -263,7 +263,7 @@ export function SettingsPanel() {
         <h2 className="section-title">Minhas obras</h2>
         {isAdminUser && (
           <Link href="/admin/revisao" className="btn-primary mt-3 inline-flex px-5">
-            Revisar obras enviadas{pendingCount > 0 ? ` (${pendingCount} aguardando)` : ""}
+            Solicitações de tradução{pendingCount > 0 ? ` (${pendingCount} aguardando)` : ""}
           </Link>
         )}
         {myNovels.length === 0 ? (
@@ -279,18 +279,18 @@ export function SettingsPanel() {
                 </Link>
                 <span
                   className={
-                    n.published
+                    n.translation_status === "approved"
                       ? "shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-300"
-                      : n.review_status === "rejected"
+                      : n.translation_status === "rejected"
                         ? "shrink-0 rounded-full bg-red-500/15 px-2.5 py-1 text-xs font-bold text-red-300"
                         : "shrink-0 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300"
                   }
                 >
-                  {n.published
-                    ? "No ar"
-                    : n.review_status === "rejected"
-                      ? "Não aprovada"
-                      : "Aguardando aprovação"}
+                  {n.translation_status === "approved"
+                    ? "No ar · tradução liberada"
+                    : n.translation_status === "rejected"
+                      ? "No ar · tradução não aprovada"
+                      : "No ar · tradução aguardando aprovação"}
                 </span>
               </li>
             ))}

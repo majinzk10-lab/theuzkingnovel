@@ -8,6 +8,7 @@ import { ChapterList } from "@/components/ChapterList";
 import { Comments } from "@/components/Comments";
 import { EmptyState } from "@/components/EmptyState";
 import { NovelActions } from "@/components/NovelActions";
+import { TranslationApprovalBanner } from "@/components/TranslationApprovalBanner";
 import { PendingNovelGate } from "@/components/PendingNovelGate";
 import { NovelCover } from "@/components/NovelCard";
 import {
@@ -135,12 +136,18 @@ export default async function ObraPage({
           totalChapters={chapters.length}
           translatedCount={translatedCount}
           ownerId={(novel as { owner_id?: string }).owner_id ?? null}
+          translationStatus={novel.translation_status ?? "approved"}
         />
         <DownloadOffline
           novelId={novel.id}
           chapterNumbers={chapters.map((c) => c.number)}
         />
       </div>
+
+      <TranslationApprovalBanner
+        novelId={novel.id}
+        translationStatus={novel.translation_status ?? "approved"}
+      />
 
       <section aria-label="Sinopse" className="panel p-4 sm:p-5">
         <h2 className="section-title">Sinopse</h2>

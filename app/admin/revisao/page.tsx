@@ -60,7 +60,7 @@ export default function RevisaoPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? "Falha na revisão.");
-      toast(action === "approve" ? "Obra aprovada e publicada! 🎉" : "Obra recusada.", "success");
+      toast(action === "approve" ? "Tradução aprovada! 🎉" : "Tradução recusada.", "success");
       setPending((list) => (list ?? []).filter((n) => n.id !== novelId));
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erro na revisão.", "error");
@@ -72,9 +72,9 @@ export default function RevisaoPage() {
   if (denied) {
     return (
       <div className="panel mx-auto max-w-lg p-6 text-center">
-        <h1 className="text-lg font-bold">Revisão de obras</h1>
+        <h1 className="text-lg font-bold">Solicitações de tradução</h1>
         <p className="mt-2 text-sm text-ink/80">
-          Esta página é só do admin do site. Entre com a conta de admin para revisar.
+          Esta página é só do admin do site. Entre com a conta de admin para aprovar traduções.
         </p>
       </div>
     );
@@ -84,10 +84,14 @@ export default function RevisaoPage() {
   }
   return (
     <div className="space-y-5">
-      <h1 className="page-title">Revisão de obras ({pending.length})</h1>
+      <h1 className="page-title">Solicitações de tradução ({pending.length})</h1>
+      <p className="text-sm text-ink/70">
+        Estas obras já estão no ar (leitura com o tradutor do navegador).
+        Aprovar libera a tradução automática pelas máquinas.
+      </p>
       {pending.length === 0 && (
         <p className="panel p-5 text-sm text-ink/80">
-          Nenhuma obra aguardando aprovação. 🎉
+          Nenhuma tradução aguardando aprovação. 🎉
         </p>
       )}
       {pending.map((novel) => (

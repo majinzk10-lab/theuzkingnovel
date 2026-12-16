@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
 import { isAdmin } from "@/lib/server/admin";
 
-/** Aprova ou recusa uma obra enviada (só admin). */
+/** Aprova ou recusa a tradução automática de uma obra (só admin). */
 export async function POST(req: Request) {
   const user = await getUserFromRequest(req);
   if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
@@ -28,20 +28,19 @@ export async function POST(req: Request) {
   const { error } = await supabase
     .from("novels")
     .update({
-      review_status: approve ? "approved" : "rejected",
-      published: approve,
-      published_at: approve ? new Date().toISOString() : null,
+      translation_status: approve ? "approved" : "rejected",
+      published: true,
     })
     .eq("id", novel.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   await supabase.from("notifications").insert({
     user_id: novel.owner_id,
-    type: approve ? "novel_approved" : "novel_rejected",
-    title: approve ? "Sua obra foi aprovada! 🎉" : "Sua obra não foi aprovada",
+    type: approve ? "translation_approved" : "translation_rejected",
+    title: approve ? "Tradução aprovada! 🎉" : "Tradução não aprovada",
     body: approve
-      ? `"${novel.title}" já está no ar para todo mundo ler.`
-      : `"${novel.title}" não entrou no catálogo desta vez. Você pode ajustar e enviar de novo.`,
+      ? `A tradução automática de "${novel.title}" foi liberada. Abra a obra e aperte "Traduzir capítulos pendentes".`
+      : `A tradução automática de "${novel.title}" não foi liberada desta vez. A obra segue no ar com o tradutor do navegador.`,
   });
   return NextResponse.json({ ok: true, approved: approve });
 }

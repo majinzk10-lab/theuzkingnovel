@@ -18,12 +18,14 @@ export function NovelActions({
   totalChapters = 0,
   translatedCount = 0,
   ownerId = null,
+  translationStatus = "approved",
 }: {
   novelId: string;
   firstChapter: number | null;
   totalChapters?: number;
   translatedCount?: number;
   ownerId?: string | null;
+  translationStatus?: string;
 }) {
   const toast = useToast();
   const [userId, setUserId] = useState<string | null>(null);
@@ -250,7 +252,13 @@ export function NovelActions({
           A tradução usa suas chaves (NVIDIA e Gemma 4 grátis), fica salva
           no site e aparece para todo mundo. Aperte uma vez e pode navegar enquanto traduz.
         </p>
-        {pendingCount > 0 ? (
+        {translationStatus !== "approved" ? (
+          <p className="mt-2 text-sm font-medium text-amber-300">
+            {translationStatus === "rejected"
+              ? "A tradução automática desta obra não foi aprovada pelo admin. A leitura segue com o tradutor do navegador (botão dentro do capítulo)."
+              : "A tradução automática desta obra aguarda aprovação do admin. Enquanto isso, leia com o tradutor do navegador (botão dentro do capítulo)."}
+          </p>
+        ) : pendingCount > 0 ? (
           <button
             onClick={translateAll}
             disabled={translating || !hasTranslationKey}
@@ -268,7 +276,7 @@ export function NovelActions({
             </p>
           )
         )}
-        {userId && ownerId === userId && (
+        {userId && ownerId === userId && translationStatus === "approved" && (
           <label className="btn-ghost mt-3 cursor-pointer px-5">
             <Languages className="h-4 w-4" aria-hidden />
             {importing ? "Importando…" : "Importar traduções prontas (arquivo)"}

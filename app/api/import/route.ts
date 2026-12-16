@@ -92,19 +92,20 @@ export async function POST(req: Request) {
       )
     : undefined;
   if (duplicate && !duplicate.published) {
-    // Obra sua ainda não publicada: admin publica; demais voltam para
-    // a fila de revisão (sem duplicar).
+    // Obra sua ainda não publicada: entra no ar na hora; a tradução
+    // automática aguarda aprovação do admin (admin já nasce aprovada).
     await supabase
       .from("novels")
       .update({
-        published: isAdminUser,
-        review_status: isAdminUser ? "approved" : "pending",
+        published: true,
+        review_status: "approved",
+        translation_status: isAdminUser ? "approved" : "pending",
       })
       .eq("id", duplicate.id);
     return NextResponse.json({
       novelId: duplicate.id,
       chapters: chapters.length,
-      pendingReview: !isAdminUser,
+      pendingTranslation: !isAdminUser,
     });
   }
   if (duplicate) {
@@ -131,9 +132,11 @@ export async function POST(req: Request) {
       rights_type: body.rightsType,
       rights_declaration: body.rightsDeclaration.trim(),
       source_format: body.sourceFormat ?? "manual",
-      // Só o admin publica direto; os demais enviam para revisão.
-      published: isAdminUser,
-      review_status: isAdminUser ? "approved" : "pending",
+      // A obra entra no ar na hora para todo mundo; a tradução
+      // automática é que aguarda aprovação do admin.
+      published: true,
+      review_status: "approved",
+      translation_status: isAdminUser ? "approved" : "pending",
     })
     .select("id")
     .single();
@@ -254,5 +257,5 @@ export async function POST(req: Request) {
     metadata: { chapters: rows.length, rights_type: body.rightsType },
   });
 
-  return NextResponse.json({ novelId: novel.id, chapters: rows.length , pendingReview: !isAdminUser });
+  return NextResponse.json({ novelId: novel.id, chapters: rows.length , pendingTranslation: !isAdminUser });
 }

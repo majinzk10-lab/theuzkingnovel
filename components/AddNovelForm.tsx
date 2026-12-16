@@ -292,8 +292,8 @@ export function AddNovelForm() {
         i = end;
       }
       toast(
-        json.pendingReview
-          ? `Obra enviada com ${chaptersToSend.length} capítulo(s)! Ela entra no ar depois da aprovação do admin.`
+        json.pendingTranslation
+          ? `Obra publicada com ${chaptersToSend.length} capítulo(s)! A tradução automática entra depois da aprovação do admin; até lá, a leitura é com o tradutor do navegador.`
           : `Obra publicada com ${chaptersToSend.length} capítulo(s).`,
         "success",
       );

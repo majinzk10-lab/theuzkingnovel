@@ -30,10 +30,11 @@ export async function POST(req: Request) {
 
   const supabase = getServiceSupabase();
 
-  // Obra em revisão não traduz: só depois da aprovação do admin.
+  // A obra já está no ar, mas a tradução automática só libera
+  // depois que o admin aprova a solicitação.
   const { data: novelRow } = await supabase
     .from("novels")
-    .select("published")
+    .select("published, translation_status")
     .eq("id", body.novelId)
     .maybeSingle();
   if (!novelRow) {
@@ -41,7 +42,18 @@ export async function POST(req: Request) {
   }
   if (!novelRow.published) {
     return NextResponse.json(
-      { error: "Esta obra ainda está em revisão. A tradução libera depois da aprovação." },
+      { error: "Esta obra ainda não está no ar." },
+      { status: 403 },
+    );
+  }
+  if (novelRow.translation_status !== "approved") {
+    return NextResponse.json(
+      {
+        error:
+          novelRow.translation_status === "rejected"
+            ? "A tradução desta obra não foi aprovada pelo admin. A leitura segue com o tradutor do navegador."
+            : "A tradução desta obra aguarda aprovação do admin. Enquanto isso, leia com o tradutor do navegador no capítulo.",
+      },
       { status: 403 },
     );
   }
