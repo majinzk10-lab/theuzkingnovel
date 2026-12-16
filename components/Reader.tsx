@@ -97,6 +97,7 @@ export function Reader({
   const lastScrollTop = useRef(0);
   const saveTimer = useRef<number | null>(null);
   const restored = useRef(false);
+  const xpAwarded = useRef(false);
 
   // Versão de leitura: traduzido pelo Muse ou texto original.
   const hasTranslation = Boolean(isTranslated && translatedText);
@@ -199,6 +200,18 @@ export function Reader({
           },
           { onConflict: "user_id,novel_id" },
         );
+        // XP: capítulo lido pela primeira vez vale 10 XP.
+        if (pct >= 50 && !xpAwarded.current) {
+          xpAwarded.current = true;
+          const { error } = await supabase.from("chapter_reads").insert({
+            user_id: userData.user.id,
+            novel_id: novelId,
+            chapter_id: chapterId,
+          });
+          if (!error) {
+            toast("+10 XP por ler este capítulo! Veja seu nível no perfil.", "success");
+          }
+        }
       }, 1500);
     },
     [novelId, chapterId, chapterNumber],

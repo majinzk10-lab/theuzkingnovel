@@ -3,11 +3,23 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { BookMarked, Languages, MessagesSquare, MoreVertical, Search, Settings } from "lucide-react";
+import { BookMarked, CircleUserRound, Languages, MessagesSquare, MoreVertical, Search, Settings, Trophy } from "lucide-react";
 import { Logo } from "./Logo";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 
 const MENU_ITEMS = [
+  {
+    href: "/perfil",
+    title: "Meu perfil",
+    hint: "Foto, XP, nível e capítulos lidos",
+    Icon: CircleUserRound,
+  },
+  {
+    href: "/ranking",
+    title: "Ranking de leitores",
+    hint: "Top 3 maiores leitores",
+    Icon: Trophy,
+  },
   {
     href: "/comunidade",
     title: "Comunidade",
@@ -46,6 +58,7 @@ export function Header() {
   const [query, setQuery] = useState("");
   const [email, setEmail] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchTimer = useRef<number | null>(null);
 
@@ -58,11 +71,13 @@ export function Header() {
       if (data.user) {
         const { data: profile } = await supabase!
           .from("my_profile")
-          .select("username")
+          .select("username, avatar_url")
           .maybeSingle();
         setUsername(profile?.username ?? null);
+        setAvatarUrl(profile?.avatar_url ?? null);
       } else {
         setUsername(null);
+        setAvatarUrl(null);
       }
     }
     loadUser();
@@ -131,12 +146,17 @@ export function Header() {
           <div className="ml-auto flex items-center gap-1 sm:ml-0">
             {email ? (
               <Link
-                href="/ajustes"
-                aria-label={`Sua conta${username ? `: ${username}` : ""}`}
+                href="/perfil"
+                aria-label={`Meu perfil${username ? `: ${username}` : ""}`}
                 title={username ?? email}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-white"
+                className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-bold text-white"
               >
-                {(username ?? email).charAt(0).toUpperCase()}
+                {avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  (username ?? email).charAt(0).toUpperCase()
+                )}
               </Link>
             ) : (
               <Link href="/entrar" className="btn-ghost px-3 py-1.5">
