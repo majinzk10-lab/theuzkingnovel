@@ -25,6 +25,8 @@ interface ImportChapter {
   text?: string;
   title?: string;
   retranslate?: boolean;
+  /** Remove a tradução do capítulo (volta ao original, sem tradução). */
+  clearTranslation?: boolean;
   images?: { paragraphIndex: number; base64: string }[];
 }
 
@@ -149,6 +151,23 @@ export async function POST(req: Request) {
         continue;
       }
       const text = (item.text ?? "").trim();
+      if (item.clearTranslation) {
+        const { error } = await supabase
+          .from("chapters")
+          .update({
+            ...(item.title?.trim() ? { title: item.title.trim() } : {}),
+            translated_text: null,
+            is_translated: false,
+            language_status: "original",
+            translated_by: null,
+            translated_with: null,
+            published_at: null,
+          })
+          .eq("id", chapter.id);
+        if (error) throw new Error(error.message);
+        results.push({ number, status: "tradução removida" });
+        continue;
+      }
       if (text) {
         if (chapter.is_translated && chapter.translated_text && !item.retranslate) {
           results.push({ number, status: "ignorado", detail: "já traduzido" });
