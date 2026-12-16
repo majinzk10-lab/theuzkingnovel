@@ -33,8 +33,12 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as {
     novelId?: string;
     chapters?: ImportChapter[];
+    novel?: { synopsis?: string; genres?: string[]; coverBase64?: string };
   } | null;
-  if (!body?.novelId || !Array.isArray(body.chapters) || body.chapters.length === 0) {
+  const hasNovelUpdate = Boolean(
+    body?.novel && (body.novel.synopsis || body.novel.genres?.length || body.novel.coverBase64),
+  );
+  if (!body?.novelId || (!Array.isArray(body.chapters) && !hasNovelUpdate) || ((body.chapters?.length ?? 0) === 0 && !hasNovelUpdate)) {
     return NextResponse.json(
       { error: "Arquivo inválido: esperava { novelId, chapters: [...] }." },
       { status: 400 },
@@ -47,15 +51,47 @@ export async function POST(req: Request) {
     .eq("id", body.novelId)
     .maybeSingle();
   if (!novel) return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
-  if (novel.owner_id !== user.id) {
+  const userIsAdmin = await isAdmin(user.id);
+  if (novel.owner_id !== user.id && !userIsAdmin) {
     return NextResponse.json(
       { error: "Só o dono da obra pode importar traduções para ela." },
       { status: 403 },
     );
   }
+
+  // Arrumação da obra (opcional): sinopse, tags e capa novas.
+  let novelUpdated = false;
+  if (hasNovelUpdate && body.novel) {
+    const update: Record<string, unknown> = {};
+    if (body.novel.synopsis?.trim()) update.synopsis = body.novel.synopsis.trim();
+    if (body.novel.genres?.length) {
+      update.genres = body.novel.genres
+        .map((g) => String(g).trim())
+        .filter(Boolean)
+        .slice(0, 10);
+    }
+    if (body.novel.coverBase64) {
+      const buf = Buffer.from(body.novel.coverBase64, "base64");
+      if (buf.length < 20_000) {
+        return NextResponse.json({ error: "Capa inválida (arquivo muito pequeno)." }, { status: 400 });
+      }
+      const path = `${novel.owner_id}/${novel.id}.jpg`;
+      const { error: upError } = await supabase.storage
+        .from("covers")
+        .upload(path, buf, { contentType: "image/jpeg", upsert: true });
+      if (upError) return NextResponse.json({ error: upError.message }, { status: 500 });
+      const { data: pub } = supabase.storage.from("covers").getPublicUrl(path);
+      update.cover_url = `${pub.publicUrl}?v=${Date.now()}`;
+    }
+    if (Object.keys(update).length > 0) {
+      const { error: updError } = await supabase.from("novels").update(update).eq("id", novel.id);
+      if (updError) return NextResponse.json({ error: updError.message }, { status: 500 });
+      novelUpdated = true;
+    }
+  }
   // Importar tradução pronta também é traduzir: precisa da aprovação
   // do admin (o próprio admin sempre pode).
-  if (novel.translation_status !== "approved" && !(await isAdmin(user.id))) {
+  if ((body.chapters?.length ?? 0) > 0 && novel.translation_status !== "approved" && !userIsAdmin) {
     return NextResponse.json(
       {
         error:
@@ -66,7 +102,7 @@ export async function POST(req: Request) {
   }
 
   const results: { number: number; status: string; detail?: string }[] = [];
-  for (const item of body.chapters) {
+  for (const item of body.chapters ?? []) {
     const number = Number(item.number);
     try {
       const { data: chapter } = await supabase
@@ -165,5 +201,5 @@ export async function POST(req: Request) {
   }
 
   const published = results.filter((r) => ["publicado", "retraduzido"].includes(r.status)).length;
-  return NextResponse.json({ published, results });
+  return NextResponse.json({ published, novelUpdated, results });
 }
