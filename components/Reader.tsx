@@ -152,6 +152,8 @@ export function Reader({
   // Modo "Pelo navegador": traduz os parágrafos originais automaticamente.
   const [browserParagraphs, setBrowserParagraphs] = useState<string[] | null>(null);
   const [browserTranslating, setBrowserTranslating] = useState(false);
+  const [browserError, setBrowserError] = useState(false);
+  const [browserRetry, setBrowserRetry] = useState(0);
   useEffect(() => {
     // Marca o idioma da página como o do capítulo: assim o navegador
     // que instalou o app (Chrome, Firefox…) oferece a tradução dele.
@@ -170,10 +172,12 @@ export function Reader({
   useEffect(() => {
     if (version !== "navegador") {
       setBrowserParagraphs(null);
+      setBrowserError(false);
       return;
     }
     let cancelled = false;
     setBrowserTranslating(true);
+    setBrowserError(false);
     translateParagraphs(
       baseParagraphs,
       originalLanguage,
@@ -183,9 +187,7 @@ export function Reader({
       },
     )
       .catch(() => {
-        if (!cancelled) {
-          toast("O tradutor do navegador não respondeu agora. Tente de novo.", "error");
-        }
+        if (!cancelled) setBrowserError(true);
       })
       .finally(() => {
         if (!cancelled) setBrowserTranslating(false);
@@ -194,7 +196,7 @@ export function Reader({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, baseParagraphs, novelId, chapterNumber]);
+  }, [version, baseParagraphs, novelId, chapterNumber, browserRetry]);
   const paragraphs =
     version === "navegador" && browserParagraphs ? browserParagraphs : baseParagraphs;
   const imagesByParagraph = useMemo(() => {
@@ -507,8 +509,20 @@ export function Reader({
                 Tradução pelo navegador:{" "}
                 {browserTranslating
                   ? "traduzindo este capítulo para português…"
-                  : "este capítulo foi traduzido automaticamente pelo navegador. A tradução do Muse, quando aprovada, é mais fiel ao original."}
+                  : browserError
+                    ? "o tradutor não respondeu agora."
+                    : "este capítulo foi traduzido automaticamente pelo navegador. A tradução do Muse, quando aprovada, é mais fiel ao original."}
               </p>
+              {browserError && !browserTranslating && (
+                <button
+                  type="button"
+                  onClick={() => setBrowserRetry((n) => n + 1)}
+                  className="mt-2 rounded-full px-4 py-2 text-sm font-semibold text-white"
+                  style={{ background: accent }}
+                >
+                  Tentar traduzir de novo
+                </button>
+              )}
             </div>
           )}
           {!isTranslated && version !== "navegador" && (

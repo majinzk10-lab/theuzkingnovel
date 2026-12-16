@@ -1,8 +1,9 @@
 /**
  * Tradução automática "pelo navegador": usa o tradutor embutido do
  * navegador quando disponível (Translator API do Chrome) e, se não
- * houver, o serviço de tradução do Google — o mesmo que o Chrome usa
- * ao traduzir páginas. Traduz parágrafo a parágrafo, mantendo a ordem.
+ * houver, os serviços de tradução do Google/MyMemory — os mesmos que
+ * os navegadores usam ao traduzir páginas. Mantém a ordem e a
+ * contagem dos parágrafos (as imagens continuam nos mesmos lugares).
  */
 
 interface TranslatorLike {
@@ -45,15 +46,47 @@ async function translateViaGoogle(
     "https://translate.googleapis.com/translate_a/single?client=gtx" +
     `&sl=${encodeURIComponent(sourceLanguage)}&tl=pt&dt=t&q=${encodeURIComponent(text)}`;
   const res = await fetch(url);
-  if (!res.ok) throw new Error("translate failed");
+  if (!res.ok) throw new Error("google translate failed");
   const data = (await res.json()) as [Array<[string, string]>, ...unknown[]];
-  return (data[0] ?? []).map((part) => part[0]).join("");
+  const out = (data[0] ?? []).map((part) => part[0]).join("");
+  if (!out) throw new Error("google translate empty");
+  return out;
 }
 
-/**
- * Traduz os parágrafos mantendo a contagem (as imagens das cenas
- * continuam nos mesmos lugares). Chama onProgress a cada lote pronto.
- */
+async function translateViaMyMemory(
+  text: string,
+  sourceLanguage: string,
+): Promise<string> {
+  // MyMemory aceita ~500 caracteres por chamada: quebra em pedaços.
+  const chunks: string[] = [];
+  let current = "";
+  for (const sentence of text.split(/(?<=[.!?…。])\s+/)) {
+    if (current.length + sentence.length > 450 && current) {
+      chunks.push(current);
+      current = "";
+    }
+    current += (current ? " " : "") + sentence;
+  }
+  if (current) chunks.push(current);
+  const out: string[] = [];
+  for (const chunk of chunks) {
+    const url =
+      "https://api.mymemory.translated.net/get" +
+      `?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(sourceLanguage)}|pt`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("mymemory failed");
+    const data = (await res.json()) as {
+      responseData?: { translatedText?: string };
+    };
+    const translated = data.responseData?.translatedText ?? "";
+    if (!translated || translated.startsWith("MYMEMORY WARNING")) {
+      throw new Error("mymemory quota");
+    }
+    out.push(translated);
+  }
+  return out.join(" ");
+}
+
 export async function translateParagraphs(
   paragraphs: string[],
   sourceLanguage: string | null,
@@ -77,8 +110,8 @@ export async function translateParagraphs(
   const sl = sourceLanguage && sourceLanguage !== "pt" ? sourceLanguage : "auto";
   const browserTranslator = sl !== "auto" ? await createBrowserTranslator(sl) : null;
   const result = [...paragraphs];
+  let translatedAny = false;
 
-  // Lotes de parágrafos (limite prático do serviço por chamada).
   const batches: number[][] = [];
   let current: number[] = [];
   let size = 0;
@@ -95,12 +128,26 @@ export async function translateParagraphs(
 
   for (const batch of batches) {
     const joined = batch.map((i) => paragraphs[i]).join("\n\n");
-    let translated: string;
+    let translated: string | null = null;
     if (browserTranslator) {
-      translated = await browserTranslator.translate(joined);
-    } else {
-      translated = await translateViaGoogle(joined, sl);
+      try {
+        translated = await browserTranslator.translate(joined);
+      } catch {
+        translated = null;
+      }
     }
+    if (!translated) {
+      try {
+        translated = await translateViaGoogle(joined, sl);
+      } catch {
+        translated = null;
+      }
+    }
+    if (!translated && sl !== "auto") {
+      translated = await translateViaMyMemory(joined, sl);
+    }
+    if (!translated) throw new Error("all translators failed");
+    translatedAny = true;
     const parts = translated.split(/\n\s*\n/);
     batch.forEach((idx, j) => {
       if (parts[j]) result[idx] = parts[j].trim();
@@ -108,6 +155,7 @@ export async function translateParagraphs(
     onProgress([...result]);
   }
 
+  if (!translatedAny) throw new Error("nothing translated");
   try {
     sessionStorage.setItem(cacheId, JSON.stringify(result));
   } catch {
