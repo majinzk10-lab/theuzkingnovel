@@ -23,12 +23,19 @@ export function hashSpecialPassword(password: string): string {
 
 export async function hasSiteAccess(userId: string): Promise<boolean> {
   const supabase = getServiceSupabase();
-  const { data } = await supabase
+  const { data: roleRow } = await supabase
     .from("profiles")
-    .select("access_granted, role")
+    .select("role")
     .eq("id", userId)
     .maybeSingle();
-  return Boolean(data?.access_granted || data?.role === "admin");
+  if (roleRow?.role === "admin") return true;
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("access_granted")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) return false;
+  return Boolean(data?.access_granted);
 }
 
 export function signAccessCookie(userId: string): string {
