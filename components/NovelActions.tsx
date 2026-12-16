@@ -34,6 +34,8 @@ export function NovelActions({
   const toast = useToast();
   const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
+  const [isAdminUser, setIsAdminUser] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [favorite, setFavorite] = useState(false);
   const [rating, setRating] = useState(0);
   const [importing, setImporting] = useState(false);
@@ -46,6 +48,12 @@ export function NovelActions({
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) return;
       setUserId(userData.user.id);
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", userData.user.id)
+        .maybeSingle();
+      setIsAdminUser(profile?.role === "admin");
       const [{ data: fav }, { data: rate }, { data: history }] = await Promise.all([
         supabase
           .from("favorites")
@@ -262,6 +270,41 @@ export function NovelActions({
           </label>
         )}
       </div>
+      )}
+      {userId && (ownerId === userId || isAdminUser) && (
+        <button
+          type="button"
+          disabled={deleting}
+          onClick={async () => {
+            if (
+              !window.confirm(
+                "Excluir esta obra de vez? Capítulos, imagens e comentários somem junto. Não dá para desfazer.",
+              )
+            )
+              return;
+            setDeleting(true);
+            try {
+              const supabase = getBrowserSupabase();
+              const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: null };
+              const res = await fetch(`/api/novels/${novelId}`, {
+                method: "DELETE",
+                headers: sessionData?.session
+                  ? { Authorization: `Bearer ${sessionData.session.access_token}` }
+                  : undefined,
+              });
+              if (!res.ok) throw new Error("delete failed");
+              toast("Obra excluída.");
+              router.push("/");
+              router.refresh();
+            } catch {
+              toast("Não consegui excluir a obra agora. Tente de novo.");
+              setDeleting(false);
+            }
+          }}
+          className="mt-3 text-sm font-medium text-red-400 underline-offset-4 hover:underline disabled:opacity-50"
+        >
+          {deleting ? "Excluindo…" : "Excluir esta obra"}
+        </button>
       )}
     </div>
   );
