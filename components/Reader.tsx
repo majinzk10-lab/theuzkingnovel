@@ -41,6 +41,62 @@ function paragraphsEmpty(images: ChapterImage[], text: string) {
   return images.length > 0 && text.trim().length === 0;
 }
 
+/**
+ * Balão traduzido desenhado por cima do balão original: forma oval
+ * branca cobrindo a fala antiga, com a tradução centralizada e a
+ * fonte ajustada para caber certinha dentro do balão.
+ */
+function SpeechBalloon({ block }: { block: SpeechBlock }) {
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [fontSize, setFontSize] = useState(() =>
+    Math.min(4.2, Math.max(1.4, block.width / 6.5)),
+  );
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    let size = Math.min(4.2, Math.max(1.4, block.width / 6.5));
+    el.style.fontSize = `${size}cqw`;
+    let guard = 0;
+    while (
+      (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) &&
+      size > 0.8 &&
+      guard < 40
+    ) {
+      size -= 0.1;
+      el.style.fontSize = `${size}cqw`;
+      guard++;
+    }
+    setFontSize(size);
+  }, [block]);
+  const width = Math.min(100, block.width * 1.3 + 2);
+  const height = block.height * 1.6 + 0.6;
+  const left = Math.max(0, Math.min(100 - width, block.left + block.width / 2 - width / 2));
+  const top = Math.max(0, block.top + block.height / 2 - height / 2);
+  return (
+    <div
+      className="absolute flex items-center justify-center text-center font-sans font-semibold"
+      style={{
+        left: `${left}%`,
+        top: `${top}%`,
+        width: `${width}%`,
+        height: `${height}%`,
+        background: "#ffffff",
+        color: "#14141c",
+        borderRadius: "50%",
+        padding: "6% 12%",
+      }}
+    >
+      <span
+        ref={textRef}
+        className="block max-h-full overflow-hidden"
+        style={{ fontSize: `${fontSize}cqw`, lineHeight: 1.15, textWrap: "balance" }}
+      >
+        {block.translated}
+      </span>
+    </div>
+  );
+}
+
 /** Padrões do espaço aprovado: fonte 19, linha 1.75, largura 680. */
 const DEFAULTS: ReaderSettings = { theme: "dark", fontSize: 19, lineHeight: 1.75, width: 680, mode: "novel", pageGap: 0 };
 
@@ -653,24 +709,7 @@ export function Reader({
                   {version === "navegador" &&
                     showSpeech &&
                     (speechByImage[img.id] ?? []).map((block, bi) => (
-                      <div
-                        key={bi}
-                        className="absolute flex items-center justify-center overflow-hidden text-center font-sans font-semibold"
-                        style={{
-                          left: `${Math.max(0, block.left - 1)}%`,
-                          top: `${Math.max(0, block.top - 0.4)}%`,
-                          width: `${Math.min(100, block.width + 2)}%`,
-                          height: `${block.height + 0.8}%`,
-                          background: "#ffffff",
-                          color: "#14141c",
-                          borderRadius: 6,
-                          padding: "0.4cqw 0.8cqw",
-                          fontSize: `${Math.min(4.2, Math.max(1.5, block.width / 7))}cqw`,
-                          lineHeight: 1.15,
-                        }}
-                      >
-                        {block.translated}
-                      </div>
+                      <SpeechBalloon key={bi} block={block} />
                     ))}
                 </div>
               ))}
