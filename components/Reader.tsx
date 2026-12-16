@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
-import { BrowserTranslate } from "./BrowserTranslate";
+import { translateParagraphs } from "@/lib/browser-translate";
 import type { ChapterImage } from "@/lib/types";
 
 type Theme = "dark" | "light" | "sepia";
@@ -145,10 +145,43 @@ export function Reader({
 
   const isManhwa = settings.mode === "manhwa" || (paragraphsEmpty(images, text));
   const accent = isManhwa ? "#14b8a6" : "#8b5cf6";
-  const paragraphs = useMemo(
+  const baseParagraphs = useMemo(
     () => dedupeConsecutiveParagraphs(text).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
     [text],
   );
+  // Modo "Pelo navegador": traduz os parágrafos originais automaticamente.
+  const [browserParagraphs, setBrowserParagraphs] = useState<string[] | null>(null);
+  const [browserTranslating, setBrowserTranslating] = useState(false);
+  useEffect(() => {
+    if (version !== "navegador") {
+      setBrowserParagraphs(null);
+      return;
+    }
+    let cancelled = false;
+    setBrowserTranslating(true);
+    translateParagraphs(
+      baseParagraphs,
+      originalLanguage,
+      `${novelId}-${chapterNumber}`,
+      (partial) => {
+        if (!cancelled) setBrowserParagraphs(partial);
+      },
+    )
+      .catch(() => {
+        if (!cancelled) {
+          toast("O tradutor do navegador não respondeu agora. Tente de novo.", "error");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setBrowserTranslating(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, baseParagraphs, novelId, chapterNumber]);
+  const paragraphs =
+    version === "navegador" && browserParagraphs ? browserParagraphs : baseParagraphs;
   const imagesByParagraph = useMemo(() => {
     const map = new Map<number, ChapterImage[]>();
     for (const img of images) {
@@ -456,13 +489,11 @@ export function Reader({
               style={{ borderColor: theme.line, background: theme.bar }}
             >
               <p>
-                Tradução pelo navegador: o próprio navegador traduz este
-                capítulo para português automaticamente. Se não traduzir na
-                hora, escolha “Português” no tradutor abaixo.
+                Tradução pelo navegador:{" "}
+                {browserTranslating
+                  ? "traduzindo este capítulo para português…"
+                  : "este capítulo foi traduzido automaticamente pelo navegador. A tradução do Muse, quando aprovada, é mais fiel ao original."}
               </p>
-              <div className="mt-2">
-                <BrowserTranslate sourceLanguage={originalLanguage} />
-              </div>
             </div>
           )}
           {!isTranslated && version !== "navegador" && (
