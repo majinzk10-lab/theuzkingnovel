@@ -173,7 +173,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v14-${cacheKey}`;
+  const cacheId = `tkn-speech-v15-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -239,7 +239,7 @@ export async function translatePageSpeech(
       const h = Math.max(a.y1 - a.y0, b.y1 - b.y0);
       const dy = Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
       const dx = Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1));
-      if (dy < h * 1.6 && dx < h * 2.2) union(i, j);
+      if (dy < h * 1.6 && dx < h * 1.8) union(i, j);
     }
   }
   const groups = new Map<number, typeof words>();
@@ -267,12 +267,14 @@ export async function translatePageSpeech(
     }
   }
   let blocks: RawBlock[] = [...groups.values()]
-    .filter(
-      (group) =>
-        group.length >= 3 &&
-        (group.reduce((s, w) => s + w.confidence, 0) / group.length >= 42 ||
-          group.filter((w) => w.confidence > 60).length >= 3),
-    )
+    .filter((group) => {
+      if (group.length < 3) return false;
+      const avgConf = group.reduce((s, w) => s + w.confidence, 0) / group.length;
+      const strongWords = group.filter((w) => w.confidence > 60).length;
+      // Fala de verdade tem palavras longas; ruído do desenho, não.
+      const longWords = group.filter((w) => w.text.length >= 4).length;
+      return (avgConf >= 42 || strongWords >= 3) && longWords >= 2;
+    })
     .map((group) => {
       const lineH =
         group.reduce((sum, w) => sum + (w.y1 - w.y0), 0) / group.length;
