@@ -263,7 +263,8 @@ export function TranslationPanel() {
           A tradução automática por máquinas foi desativada. Agora quem
           traduz é o <strong>Muse</strong>: depois que o admin aprova a
           tradução da obra, os capítulos são traduzidos e publicados já em
-          português, com imagens das cenas. Enquanto a tradução não é
+          português, e podem trazer imagens das cenas. Enquanto a tradução
+          não é
           aprovada ou não fica pronta, leia o capítulo no original com o{" "}
           <strong>tradutor do navegador</strong> (botão dentro do capítulo).
         </p>

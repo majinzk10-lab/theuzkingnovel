@@ -217,8 +217,9 @@ export function NovelActions({
           {totalChapters > 0
             ? `${translatedCount} de ${totalChapters} capítulo(s) traduzidos para português. `
             : ""}
-          A tradução é feita pelo Muse, com imagens das cenas, depois da
-          aprovação do admin. Capítulo ainda no original dá para ler com o
+          A tradução é feita pelo Muse, depois da aprovação do admin, e os
+          capítulos traduzidos podem trazer imagens das cenas. Capítulo
+          ainda no original dá para ler com o
           tradutor do navegador (botão dentro do capítulo).
         </p>
         {translationStatus !== "approved" ? (

@@ -8,24 +8,31 @@ export default function PrivacidadePage() {
       </p>
       <h2 className="font-bold text-white">Dados da conta</h2>
       <p>
-        E-mail, nome de usuário, favoritos, histórico de leitura, marcadores,
-        avaliações e comentários — usados para o funcionamento da sua estante e
-        da comunidade. A confirmação de maioridade (+18) é guardada como um
-        sim/não no perfil.
+        E-mail, nome de usuário, foto de perfil (enviada por você ou avatar
+        pronto), favoritos, histórico de leitura, marcadores, avaliações,
+        comentários, recados na comunidade e os capítulos lidos que geram
+        seu XP e nível — usados para o funcionamento da sua estante, do seu
+        perfil e da comunidade. A confirmação de maioridade (+18) é guardada
+        como um sim/não no perfil.
       </p>
-      <h2 className="font-bold text-white">Chaves NVIDIA e Gemini</h2>
+      <h2 className="font-bold text-white">Chave NVIDIA</h2>
       <p>
-        Se você cadastrar sua chave da NVIDIA ou do Gemini, ela é guardada criptografada
+        Se você cadastrar sua chave da NVIDIA, ela é guardada criptografada
         (AES-GCM) no servidor, nunca aparece no navegador além de mascarada,
-        nunca é registrada em logs e só é usada nas traduções e imagens que
-        você pedir, com seu consentimento. Você pode revogar a qualquer
-        momento na aba Tradução; ao revogar, nenhuma tradução nova usa sua chave.
+        nunca é registrada em logs e só é usada para gerar capas com IA
+        quando você pede, com seu consentimento. A tradução dos capítulos é
+        feita pelo Muse e não usa a sua chave. Você pode revogar a chave a
+        qualquer momento na tela Tradução; ao revogar, nenhuma capa nova usa
+        sua chave.
       </p>
       <h2 className="font-bold text-white">O que é público</h2>
       <p>
-        Nome de usuário, obras publicadas, comentários, crédito de tradução e
-        números do ranking (capítulos/caracteres traduzidos) são visíveis para
-        outros leitores. E-mail, histórico de leitura e chave de API nunca são públicos.
+        Nome de usuário, foto de perfil, obras publicadas, comentários,
+        recados na comunidade, crédito de tradução e os números dos rankings
+        (XP, nível e capítulos lidos no ranking de leitores; capítulos
+        ajudados no ranking de colaboradores) são visíveis para outros
+        leitores. E-mail, histórico detalhado de leitura e chave de API
+        nunca são públicos.
       </p>
       <h2 className="font-bold text-white">Estatísticas de visitas</h2>
       <p>

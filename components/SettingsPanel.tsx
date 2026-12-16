@@ -298,7 +298,8 @@ export function SettingsPanel() {
         )}
         {!isAdminUser && (
           <p className="mt-3 text-xs text-ink/60">
-            Obras novas passam pela aprovação do admin antes de entrar no ar.
+            Obras novas entram no ar na hora; o que aguarda a aprovação do
+            admin é a tradução.
           </p>
         )}
       </section>
@@ -310,7 +311,7 @@ export function SettingsPanel() {
 
       <nav className="panel space-y-2 p-4 text-sm sm:p-5">
         <h2 className="section-title">Atalhos</h2>
-        <Link href="/traducao" className="block hover:text-accent">Tradução e chaves NVIDIA/Gemini</Link>
+        <Link href="/traducao" className="block hover:text-accent">Tradução e chave NVIDIA para capas</Link>
         <Link href="/biblioteca?estante=1" className="block hover:text-accent">Minha estante</Link>
         <Link href="/guia" className="block hover:text-accent">Guia do site</Link>
         <Link href="/termos" className="block hover:text-accent">Termos de uso</Link>
