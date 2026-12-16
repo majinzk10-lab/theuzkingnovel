@@ -3,11 +3,17 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { BookMarked, Languages, MoreVertical, Search, Settings } from "lucide-react";
+import { BookMarked, Languages, MessagesSquare, MoreVertical, Search, Settings } from "lucide-react";
 import { Logo } from "./Logo";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 
 const MENU_ITEMS = [
+  {
+    href: "/comunidade",
+    title: "Comunidade",
+    hint: "Conversa e comentários dos leitores",
+    Icon: MessagesSquare,
+  },
   {
     href: "/traducao",
     title: "Tradução",

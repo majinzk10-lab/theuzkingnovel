@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   const [{ data: novels }, role, { count: pendingCount }] = await Promise.all([
     supabase
       .from("novels")
-      .select("id, title, published, translation_status, created_at")
+      .select("id, title, published, translation_status, status, created_at")
       .eq("owner_id", user.id)
       .order("created_at", { ascending: false }),
     getProfileRole(user.id),

@@ -65,7 +65,10 @@ export default async function ObraPage({
       <section className="flex gap-4 sm:gap-5">
         <div className="w-32 shrink-0 sm:w-40">
           <NovelCover novel={novel} />
-          <GenerateCover novelId={novel.id} ownerId={novel.owner_id} adminLocked={Boolean((novel as { admin_locked?: boolean }).admin_locked)} />
+          {novel.status !== "completed" &&
+            !(chapters.length > 0 && translatedCount === chapters.length) && (
+              <GenerateCover novelId={novel.id} ownerId={novel.owner_id} adminLocked={Boolean((novel as { admin_locked?: boolean }).admin_locked)} />
+            )}
         </div>
         <div className="min-w-0 flex-1">
           <h1 className="font-serif text-2xl font-bold leading-tight sm:text-3xl">
@@ -141,6 +144,10 @@ export default async function ObraPage({
           translatedCount={translatedCount}
           ownerId={(novel as { owner_id?: string }).owner_id ?? null}
           translationStatus={novel.translation_status ?? "approved"}
+          novelStatus={novel.status}
+          isImageWork={(novel.genres ?? []).some((g) =>
+            ["Manhwa", "Mangá", "Manhua"].includes(g),
+          )}
         />
         <DownloadOffline
           novelId={novel.id}

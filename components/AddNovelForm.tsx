@@ -98,10 +98,11 @@ export function AddNovelForm() {
       if (!data.session) return;
       const { data: novels } = await supabase
         .from("novels")
-        .select("id, title")
+        .select("id, title, status")
         .eq("owner_id", data.session.user.id)
         .order("created_at", { ascending: false });
-      setMyNovels(novels ?? []);
+      // Obra concluída não recebe capítulos novos: sai da lista.
+      setMyNovels((novels ?? []).filter((n) => n.status !== "completed"));
     });
   }, []);
   async function onFiles(files: File[]) {

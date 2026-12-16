@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookOpen, Heart, Languages, Star } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
@@ -18,6 +19,8 @@ export function NovelActions({
   translatedCount = 0,
   ownerId = null,
   translationStatus = "approved",
+  novelStatus = "ongoing",
+  isImageWork = false,
 }: {
   novelId: string;
   firstChapter: number | null;
@@ -25,8 +28,11 @@ export function NovelActions({
   translatedCount?: number;
   ownerId?: string | null;
   translationStatus?: string;
+  novelStatus?: string;
+  isImageWork?: boolean;
 }) {
   const toast = useToast();
+  const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
   const [favorite, setFavorite] = useState(false);
   const [rating, setRating] = useState(0);
@@ -89,10 +95,19 @@ export function NovelActions({
       toast("Entre na sua conta para avaliar.", "error");
       return;
     }
-    await supabase
+    const { error } = await supabase
       .from("ratings")
       .upsert({ user_id: userId, novel_id: novelId, score: stars });
+    if (error) {
+      toast(
+        "Não consegui salvar a avaliação. Se a obra é +18, confirme sua idade nela e tente de novo.",
+        "error",
+      );
+      return;
+    }
     setRating(stars);
+    toast(`Avaliação salva: ${stars} estrela(s). Obrigado!`, "success");
+    router.refresh();
   }
 
   async function importTranslations(file: File) {
@@ -186,6 +201,13 @@ export function NovelActions({
         </div>
       </div>
 
+      {novelStatus === "completed" && isImageWork ? (
+        <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+          <p className="text-sm font-bold text-emerald-300">
+            Obra completa 🎉 Todos os {totalChapters} capítulos estão no ar.
+          </p>
+        </div>
+      ) : (
       <div className="rounded-2xl border border-violet-500/40 bg-violet-500/10 p-4">
         <p className="flex items-center gap-2 text-sm font-bold">
           <Languages className="h-4 w-4 text-accent" aria-hidden />
@@ -218,7 +240,7 @@ export function NovelActions({
             </p>
           )
         )}
-        {userId && ownerId === userId && translationStatus === "approved" && (
+        {userId && ownerId === userId && translationStatus === "approved" && pendingCount > 0 && (
           <label className="btn-ghost mt-3 cursor-pointer px-5">
             <Languages className="h-4 w-4" aria-hidden />
             {importing ? "Importando…" : "Importar traduções prontas (arquivo)"}
@@ -236,6 +258,7 @@ export function NovelActions({
           </label>
         )}
       </div>
+      )}
     </div>
   );
 }
