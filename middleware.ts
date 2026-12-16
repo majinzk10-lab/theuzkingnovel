@@ -13,6 +13,7 @@ const PUBLIC_PATHS = [
   "/privacidade",
   "/direitos",
   "/api/access",
+  "/api/bot",
 ];
 
 function masterKey(): string {
