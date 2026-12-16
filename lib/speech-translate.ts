@@ -173,7 +173,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v12-${cacheKey}`;
+  const cacheId = `tkn-speech-v13-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -213,16 +213,19 @@ export async function translatePageSpeech(
   // Agrupa as PALAVRAS lidas por proximidade: palavras do mesmo balão
   // ficam perto umas das outras; o desenho gera palavras soltas e
   // fracas, que caem fora pelo tamanho/confiança do grupo.
-  const words = (result.data.words ?? [])
-    .filter((w) => w.confidence > 25 && looksLikeText(w.text))
+  const allWords = (result.data.words ?? [])
     .map((w) => ({
       text: cleanText(w.text),
+      confidence: w.confidence,
       x0: w.bbox.x0 / scale,
       y0: w.bbox.y0 / scale,
       x1: w.bbox.x1 / scale,
       y1: w.bbox.y1 / scale,
     }))
-    .filter((w) => w.text.length >= 2);
+    .filter((w) => w.text.length >= 1 && /\p{L}/u.test(w.text));
+  const words = allWords.filter(
+    (w) => w.confidence > 25 && looksLikeText(w.text) && w.text.length >= 2,
+  );
 
   const parent = words.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
@@ -236,7 +239,7 @@ export async function translatePageSpeech(
       const h = Math.max(a.y1 - a.y0, b.y1 - b.y0);
       const dy = Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
       const dx = Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1));
-      if (dy < h * 1.6 && dx < h * 3.2) union(i, j);
+      if (dy < h * 1.6 && dx < h * 2.2) union(i, j);
     }
   }
   const groups = new Map<number, typeof words>();
@@ -244,8 +247,31 @@ export async function translatePageSpeech(
     const root = find(i);
     groups.set(root, [...(groups.get(root) ?? []), w]);
   });
+  // Recupera palavrinhas fracas ("is", "we", "do") dentro da área do balão.
+  const usedWords = new Set(words);
+  for (const group of groups.values()) {
+    if (group.length < 3) continue;
+    const lineH = group.reduce((s, w) => s + (w.y1 - w.y0), 0) / group.length;
+    const gx0 = Math.min(...group.map((w) => w.x0)) - lineH * 0.6;
+    const gy0 = Math.min(...group.map((w) => w.y0)) - lineH * 0.6;
+    const gx1 = Math.max(...group.map((w) => w.x1)) + lineH * 0.6;
+    const gy1 = Math.max(...group.map((w) => w.y1)) + lineH * 0.6;
+    for (const w of allWords) {
+      if (usedWords.has(w) || w.confidence <= 5) continue;
+      const cx = (w.x0 + w.x1) / 2;
+      const cy = (w.y0 + w.y1) / 2;
+      if (cx >= gx0 && cx <= gx1 && cy >= gy0 && cy <= gy1) {
+        group.push(w);
+        usedWords.add(w);
+      }
+    }
+  }
   let blocks: RawBlock[] = [...groups.values()]
-    .filter((group) => group.length >= 3)
+    .filter(
+      (group) =>
+        group.length >= 3 &&
+        group.reduce((s, w) => s + w.confidence, 0) / group.length >= 50,
+    )
     .map((group) => {
       const lineH =
         group.reduce((sum, w) => sum + (w.y1 - w.y0), 0) / group.length;

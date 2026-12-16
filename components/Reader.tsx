@@ -69,8 +69,8 @@ function SpeechBalloon({ block }: { block: SpeechBlock }) {
     setFontSize(size);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [block]);
-  const padX = block.width * 0.08 + 0.5;
-  const padY = block.height * 0.22 + 0.2;
+  const padX = block.width * 0.05 + 0.35;
+  const padY = block.height * 0.16 + 0.15;
   return (
     <div
       className="absolute flex items-center justify-center text-center font-sans font-semibold"
