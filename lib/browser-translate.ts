@@ -87,6 +87,38 @@ async function translateViaMyMemory(
   return out.join(" ");
 }
 
+/**
+ * Gemini Nano embutido no navegador da pessoa (Chrome): traduz e
+ * corrige pequenos erros de leitura, tudo no aparelho dela.
+ */
+async function translateViaGeminiNano(text: string): Promise<string> {
+  const w = window as unknown as {
+    LanguageModel?: {
+      availability?: () => Promise<string>;
+      create: (opts?: Record<string, unknown>) => Promise<{
+        prompt: (input: string) => Promise<string>;
+        destroy?: () => void;
+      }>;
+    };
+  };
+  if (!w.LanguageModel) throw new Error("gemini nano unavailable");
+  const availability = await w.LanguageModel.availability?.();
+  if (availability && availability !== "available" && availability !== "downloadable") {
+    throw new Error("gemini nano unavailable");
+  }
+  const session = await w.LanguageModel.create();
+  try {
+    const out = await session.prompt(
+      `Traduza o texto a seguir para português brasileiro, corrigindo pequenos erros de leitura (letras trocadas) sem mudar o sentido. Responda só com a tradução, sem explicações:\n\n${text}`,
+    );
+    const cleaned = out.trim();
+    if (!cleaned) throw new Error("gemini nano empty");
+    return cleaned;
+  } finally {
+    session.destroy?.();
+  }
+}
+
 /** Traduz um texto avulso (ex.: uma fala lida da página do manhwa). */
 export async function translateText(
   text: string,
@@ -102,6 +134,11 @@ export async function translateText(
         /* tenta o próximo */
       }
     }
+  }
+  try {
+    return await translateViaGeminiNano(text);
+  } catch {
+    /* tenta o próximo */
   }
   try {
     return await translateViaGoogle(text, sl);
