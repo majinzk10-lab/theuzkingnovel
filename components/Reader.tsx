@@ -456,8 +456,9 @@ export function Reader({
               style={{ borderColor: theme.line, background: theme.bar }}
             >
               <p>
-                Tradução pelo navegador: escolha “Português” no tradutor
-                abaixo para ler este capítulo traduzido automaticamente.
+                Tradução pelo navegador: o próprio navegador traduz este
+                capítulo para português automaticamente. Se não traduzir na
+                hora, escolha “Português” no tradutor abaixo.
               </p>
               <div className="mt-2">
                 <BrowserTranslate sourceLanguage={originalLanguage} />
