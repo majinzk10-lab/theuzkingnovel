@@ -68,8 +68,8 @@ function SpeechBalloon({ block }: { block: SpeechBlock }) {
     }
     setFontSize(size);
   }, [block]);
-  const width = Math.min(100, block.width * 1.3 + 2);
-  const height = block.height * 1.6 + 0.6;
+  const width = Math.min(100, block.width * 1.18 + 1);
+  const height = block.height * 1.35 + 0.4;
   const left = Math.max(0, Math.min(100 - width, block.left + block.width / 2 - width / 2));
   const top = Math.max(0, block.top + block.height / 2 - height / 2);
   return (
@@ -83,7 +83,7 @@ function SpeechBalloon({ block }: { block: SpeechBlock }) {
         background: "#ffffff",
         color: "#14141c",
         borderRadius: "50%",
-        padding: "6% 12%",
+        padding: "4% 10%",
       }}
     >
       <span
