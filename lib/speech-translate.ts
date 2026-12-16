@@ -173,7 +173,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v10-${cacheKey}`;
+  const cacheId = `tkn-speech-v11-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -210,24 +210,65 @@ export async function translatePageSpeech(
       Math.max(1, line.words.length),
   });
 
-  const rawLines = (result.data.lines ?? [])
-    .map(lineInfo)
-    .filter(
-      (line) =>
-        line.text.length >= 3 && line.confidence > 40 && looksLikeText(line.text),
-    );
+  // Agrupa as PALAVRAS lidas por proximidade: palavras do mesmo balão
+  // ficam perto umas das outras; o desenho gera palavras soltas e
+  // fracas, que caem fora pelo tamanho/confiança do grupo.
+  const words = (result.data.words ?? [])
+    .filter((w) => w.confidence > 45 && looksLikeText(w.text))
+    .map((w) => ({
+      text: cleanText(w.text),
+      x0: w.bbox.x0 / scale,
+      y0: w.bbox.y0 / scale,
+      x1: w.bbox.x1 / scale,
+      y1: w.bbox.y1 / scale,
+    }))
+    .filter((w) => w.text.length >= 2);
 
-  let blocks = groupLines(rawLines).filter(
-    (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.7,
-  );
-  if (blocks.length === 0) {
-    const relaxed = (result.data.lines ?? [])
-      .map(lineInfo)
-      .filter((l) => l.text.length >= 2 && looksLikeText(l.text));
-    blocks = groupLines(relaxed).filter(
-      (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.7,
-    );
+  const parent = words.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const union = (a: number, b: number) => {
+    parent[find(a)] = find(b);
+  };
+  for (let i = 0; i < words.length; i++) {
+    for (let j = i + 1; j < words.length; j++) {
+      const a = words[i];
+      const b = words[j];
+      const h = Math.max(a.y1 - a.y0, b.y1 - b.y0);
+      const dy = Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
+      const dx = Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1));
+      if (dy < h * 1.6 && dx < h * 3.2) union(i, j);
+    }
   }
+  const groups = new Map<number, typeof words>();
+  words.forEach((w, i) => {
+    const root = find(i);
+    groups.set(root, [...(groups.get(root) ?? []), w]);
+  });
+  let blocks: RawBlock[] = [...groups.values()]
+    .map((group) => {
+      const lineH =
+        group.reduce((sum, w) => sum + (w.y1 - w.y0), 0) / group.length;
+      const sorted = [...group].sort((a, b) => {
+        const bandA = Math.round(a.y0 / (lineH * 0.9));
+        const bandB = Math.round(b.y0 / (lineH * 0.9));
+        return bandA - bandB || a.x0 - b.x0;
+      });
+      const bands = new Set(sorted.map((w) => Math.round(w.y0 / (lineH * 0.9))));
+      return {
+        text: cleanText(sorted.map((w) => w.text).join(" ")),
+        x0: Math.min(...group.map((w) => w.x0)),
+        y0: Math.min(...group.map((w) => w.y0)),
+        x1: Math.max(...group.map((w) => w.x1)),
+        y1: Math.max(...group.map((w) => w.y1)),
+        lines: Math.max(1, bands.size),
+      };
+    })
+    .filter(
+      (b) =>
+        looksLikeText(b.text) &&
+        b.text.length >= 8 &&
+        b.x1 - b.x0 < size.width * 0.7,
+    );
   if (blocks.length === 0) throw new Error("no speech found");
   const translated: SpeechBlock[] = [];
   for (const block of blocks) {
