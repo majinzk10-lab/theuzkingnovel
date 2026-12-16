@@ -20,7 +20,7 @@ export const GUIDE_STEPS = [
   },
   {
     title: "4. Adicione uma obra",
-    body: "Em Adicionar, envie um EPUB (novel em texto, ou mangá/manhwa/manhua em imagens), um TXT de novel (os capítulos são detectados pelos títulos, tipo “Capítulo 1”) ou vários CBZ/ZIP, um por capítulo. O site detecta nome, sinopse, tipo e tags sozinho, e você escolhe a capa: do arquivo, enviada por você ou gerada por IA. Direitos por caixinha: só obras próprias, licenciadas, autorizadas ou em domínio público.",
+    body: "Em Adicionar, escolha o arquivo da obra: EPUB de texto (novel), EPUB de imagens (mangá/manhwa/manhua), CBZ/ZIP (um por capítulo) ou TXT de novel (um arquivo com os capítulos separados por títulos como “Capítulo 1”, ou vários TXT, um por capítulo). O site detecta nome, autor, sinopse, tipo e tags sozinho — confira e ajuste na prévia antes de publicar. Escolha a capa (do arquivo, enviada por você ou gerada por IA) e marque a caixinha de direitos: só obras próprias, licenciadas, autorizadas ou em domínio público. Para continuar uma obra que já existe, use “Adicionar capítulos a uma obra já feita?” na mesma tela. Veja o passo a passo completo na seção “Como importar capítulos e novels” do Guia.",
     href: "/adicionar",
     cta: "Adicionar obra",
   },
