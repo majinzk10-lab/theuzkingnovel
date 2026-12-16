@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, X } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 
 interface HistoryItem {
@@ -20,6 +20,19 @@ interface HistoryItem {
  */
 export function ContinueReading() {
   const [items, setItems] = useState<HistoryItem[]>([]);
+
+  async function removeItem(novelId: string) {
+    setItems((prev) => prev.filter((i) => i.novel_id !== novelId));
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) return;
+    await supabase
+      .from("reading_history")
+      .delete()
+      .eq("user_id", userData.user.id)
+      .eq("novel_id", novelId);
+  }
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
@@ -62,7 +75,16 @@ export function ContinueReading() {
   return (
     <section aria-label="Continuar de onde parou">
       <h2 className="section-title mb-3">Continuar de onde parou</h2>
-      <div className="rounded-2xl border border-primary/60 bg-surface p-4">
+      <div className="relative rounded-2xl border border-primary/60 bg-surface p-4">
+        <button
+          type="button"
+          onClick={() => removeItem(first.novel_id)}
+          aria-label={`Tirar ${first.novel_title} do Continuar de onde parou`}
+          title="Tirar do Continuar de onde parou"
+          className="absolute right-2.5 top-2.5 rounded-full p-1.5 text-dim hover:bg-surface2 hover:text-foreground"
+        >
+          <X className="h-4 w-4" aria-hidden />
+        </button>
         <div className="flex gap-3.5">
           {first.cover_url ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -99,16 +121,25 @@ export function ContinueReading() {
         {rest.length > 0 && (
           <ul className="mt-4 divide-y divide-line/70 border-t border-line/70">
             {rest.map((item) => (
-              <li key={item.novel_id}>
+              <li key={item.novel_id} className="flex items-center gap-1">
                 <Link
                   href={`/ler/${item.novel_id}/${item.chapter_number}`}
-                  className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-accent"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2.5 text-sm hover:text-accent"
                 >
                   <span className="truncate font-medium">{item.novel_title}</span>
                   <span className="shrink-0 text-xs text-dim">
                     Cap. {item.chapter_number} · {Math.round(item.progress)}%
                   </span>
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => removeItem(item.novel_id)}
+                  aria-label={`Tirar ${item.novel_title} do Continuar de onde parou`}
+                  title="Tirar do Continuar de onde parou"
+                  className="shrink-0 rounded-full p-1.5 text-dim hover:bg-surface2 hover:text-foreground"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
               </li>
             ))}
           </ul>
