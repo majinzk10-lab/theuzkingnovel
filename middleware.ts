@@ -9,6 +9,8 @@ const PUBLIC_PATHS = [
   "/acesso",
   "/entrar",
   "/cadastro",
+  "/recuperar",
+  "/nova-senha",
   "/termos",
   "/privacidade",
   "/direitos",

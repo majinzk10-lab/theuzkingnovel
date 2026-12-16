@@ -23,13 +23,19 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setBusy(true);
     try {
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: { data: { username: username.trim() } },
         });
         if (error) throw error;
-        toast("Conta criada. Confirme seu e-mail se o site pedir, depois entre.", "success");
+        if (data.session) {
+          toast("Conta criada! Bem-vindo ao TK NOVELS.", "success");
+          window.location.href = "/";
+          return;
+        }
+        toast("Conta criada! Agora é só entrar com seu e-mail e senha.", "success");
+        window.location.href = "/entrar";
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -96,6 +102,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {busy ? "Aguarde…" : mode === "signup" ? "Criar minha conta" : "Entrar"}
         </button>
       </form>
+      {mode === "login" && (
+        <p className="mt-3 text-center text-sm">
+          <Link href="/recuperar" className="font-semibold text-accent hover:underline">
+            Esqueci minha senha
+          </Link>
+        </p>
+      )}
       <p className="mt-4 text-center text-sm text-dim">
         {mode === "signup" ? (
           <>Já tem conta? <Link href="/entrar" className="font-semibold text-accent hover:underline">Entrar</Link></>
