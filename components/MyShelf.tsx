@@ -62,8 +62,8 @@ export function MyShelf() {
   }, []);
 
   return (
-    <section aria-label="Minha estante" className="panel p-4">
-      <h2 className="section-title">Minha estante</h2>
+    <section aria-label="Favoritos" className="panel p-4">
+      <h2 className="section-title">Favoritos</h2>
       {loggedIn === false && (
         <p className="mt-2 text-sm text-dim">
           <Link href="/entrar" className="font-semibold text-accent hover:underline">Entre</Link>{" "}

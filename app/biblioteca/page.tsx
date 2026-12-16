@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { NovelCard } from "@/components/NovelCard";
 import { ContinueReading } from "@/components/ContinueReading";
 import { MyShelf } from "@/components/MyShelf";
+import { BibliotecaSearchBar } from "@/components/BibliotecaSearchBar";
 import { listNovels, getNovelStats } from "@/lib/data";
 import { GENRES } from "@/lib/types";
 
@@ -20,6 +21,29 @@ export default async function BibliotecaPage({
   const age = params.idade ?? "";
   const status = params.status ?? "";
   const sort = params.ordenar ?? "atualizacao";
+
+  // Modo busca: tocar na barra de pesquisa (ou usar filtros) mostra
+  // todas as obras do site para pesquisar. Fora dele, a Biblioteca
+  // mostra só o que a pessoa está lendo e os favoritos.
+  const searching =
+    params.busca === "1" ||
+    params.foco === "busca" ||
+    Boolean(params.q) ||
+    Boolean(genre) ||
+    Boolean(age) ||
+    Boolean(status) ||
+    sort !== "atualizacao";
+
+  if (!searching) {
+    return (
+      <div className="space-y-6">
+        <h1 className="page-title">Biblioteca</h1>
+        <BibliotecaSearchBar />
+        <ContinueReading />
+        <MyShelf />
+      </div>
+    );
+  }
 
   const all = await listNovels(200);
   let novels = all;
@@ -47,29 +71,34 @@ export default async function BibliotecaPage({
   ];
   const chipHref = (value: string) => {
     const next = new URLSearchParams();
+    next.set("busca", "1");
     if (params.q) next.set("q", params.q);
     if (genre) next.set("genero", genre);
     if (status) next.set("status", status);
     if (sort !== "atualizacao") next.set("ordenar", sort);
     if (value) next.set("idade", value);
-    const qs = next.toString();
-    return qs ? `/biblioteca?${qs}` : "/biblioteca";
+    return `/biblioteca?${next.toString()}`;
   };
 
   return (
     <div className="space-y-6">
       <div className="flex items-baseline gap-3">
-        <h1 className="page-title">Biblioteca</h1>
+        <h1 className="page-title">Pesquisar</h1>
         <p className="text-sm text-dim">
           {novels.length} {novels.length === 1 ? "obra" : "obras"}
           {novels.length !== all.length ? ` de ${all.length}` : ""}
         </p>
+        <Link
+          href="/biblioteca"
+          className="ml-auto inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline"
+        >
+          <X className="h-4 w-4" aria-hidden />
+          Fechar busca
+        </Link>
       </div>
 
-      <ContinueReading />
-      {params.estante === "1" && <MyShelf />}
-
       <form className="panel space-y-3 p-3.5">
+        <input type="hidden" name="busca" value="1" />
         <div className="relative">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-dim"
