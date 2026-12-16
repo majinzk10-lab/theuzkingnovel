@@ -23,6 +23,7 @@ export const maxDuration = 300;
 interface ImportChapter {
   number: number;
   text?: string;
+  title?: string;
   retranslate?: boolean;
   images?: { paragraphIndex: number; base64: string }[];
 }
@@ -181,6 +182,7 @@ export async function POST(req: Request) {
           const { error } = await supabase
             .from("chapters")
             .update({
+              ...(item.title?.trim() ? { title: item.title.trim() } : {}),
               translated_text: text,
               is_translated: true,
               language_status: "published",
