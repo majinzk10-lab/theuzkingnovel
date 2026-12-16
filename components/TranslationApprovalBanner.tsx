@@ -69,12 +69,13 @@ export function TranslationApprovalBanner({
     <section className="panel border-amber-400/40 bg-amber-400/10 p-4 sm:p-5" aria-label="Aprovação de tradução">
       <p className="text-sm font-bold text-amber-200">
         {translationStatus === "rejected"
-          ? "Tradução automática não aprovada"
-          : "Tradução automática aguardando aprovação do admin"}
+          ? "Tradução não aprovada"
+          : "Tradução aguardando aprovação do admin"}
       </p>
       <p className="mt-1 text-sm text-ink/85">
-        A obra já está no ar. Enquanto a tradução automática não é liberada,
-        leia os capítulos com o tradutor do navegador (botão dentro do capítulo).
+        A obra já está no ar. Depois da aprovação, o Muse traduz os
+        capítulos. Enquanto isso, leia com o tradutor do navegador (botão
+        dentro do capítulo).
       </p>
       {isAdminUser && translationStatus === "pending" && (
         <div className="mt-3 flex flex-wrap gap-2">

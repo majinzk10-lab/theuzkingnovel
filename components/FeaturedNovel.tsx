@@ -58,8 +58,8 @@ export function FeaturedNovel({ fallback }: { fallback: Novel | null }) {
           Novels, mangás e manhwas gratuitos para ler no seu ritmo
         </h1>
         <p className="mt-2 line-clamp-2 text-sm text-dim">
-          Só obras próprias, licenciadas, autorizadas ou em domínio público.
-          Cadastre sua chave NVIDIA, traduza em segundo plano e leia enquanto isso.
+          Só obras próprias, licenciadas, autorizadas ou em domínio público,
+          traduzidas para português pelo Muse.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Link href="/adicionar" className="btn-primary">

@@ -39,8 +39,8 @@ export async function POST(req: Request) {
     type: approve ? "translation_approved" : "translation_rejected",
     title: approve ? "Tradução aprovada! 🎉" : "Tradução não aprovada",
     body: approve
-      ? `A tradução automática de "${novel.title}" foi liberada. Abra a obra e aperte "Traduzir capítulos pendentes".`
-      : `A tradução automática de "${novel.title}" não foi liberada desta vez. A obra segue no ar com o tradutor do navegador.`,
+      ? `A tradução de "${novel.title}" foi aprovada. O Muse vai traduzir os capítulos e publicar na obra.`
+      : `A tradução de "${novel.title}" não foi liberada desta vez. A obra segue no ar com o tradutor do navegador.`,
   });
   return NextResponse.json({ ok: true, approved: approve });
 }

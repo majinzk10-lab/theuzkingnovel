@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { BookOpen, Heart, Languages, Star } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
-import { type Provider } from "@/lib/providers";
 
 /**
  * Ações da obra no visual aprovado: Começar/Continuar lendo (primário),
@@ -31,10 +30,8 @@ export function NovelActions({
   const [userId, setUserId] = useState<string | null>(null);
   const [favorite, setFavorite] = useState(false);
   const [rating, setRating] = useState(0);
-  const [translating, setTranslating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [continueChapter, setContinueChapter] = useState<number | null>(null);
-  const [configuredProviders, setConfiguredProviders] = useState<Provider[]>([]);
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
@@ -63,19 +60,6 @@ export function NovelActions({
           .eq("novel_id", novelId)
           .maybeSingle(),
       ]);
-      const { data: session } = await supabase.auth.getSession();
-      if (session.session) {
-        const res = await fetch("/api/credentials", {
-          headers: { Authorization: `Bearer ${session.session.access_token}` },
-        });
-        if (res.ok) {
-          const json = await res.json();
-          const configured = (Object.keys(json.providers ?? {}) as Provider[]).filter(
-            (p) => json.providers[p]?.configured,
-          );
-          setConfiguredProviders(configured);
-        }
-      }
       setFavorite(Boolean(fav));
       setRating(rate?.score ?? 0);
       const chapter = history?.chapters as unknown as { number: number } | null;
@@ -109,52 +93,6 @@ export function NovelActions({
       .from("ratings")
       .upsert({ user_id: userId, novel_id: novelId, score: stars });
     setRating(stars);
-  }
-
-  async function translateAll() {
-    const supabase = getBrowserSupabase();
-    if (!supabase) {
-      toast("Site ainda sem Supabase configurado.", "error");
-      return;
-    }
-    const { data: session } = await supabase.auth.getSession();
-    if (!session.session) {
-      toast("Entre na sua conta e cadastre sua chave NVIDIA para traduzir.", "error");
-      return;
-    }
-    setTranslating(true);
-    try {
-      const res = await fetch("/api/translate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.session.access_token}`,
-        },
-        body: JSON.stringify({ novelId, provider: "nvidia", imageProvider: "nvidia" }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error ?? "Falha ao enfileirar a tradução.");
-      toast(
-        json.queued > 0
-          ? `Tradução em segundo plano: ${json.queued} capítulo(s) na fila. Pode navegar e ler enquanto isso.`
-          : json.alreadyQueued > 0
-            ? `Já está na fila: ${json.alreadyQueued} capítulo(s) aguardando as máquinas.`
-            : "Nenhum capítulo pendente de tradução.",
-        "success",
-      );
-      if (json.warning) toast(json.warning, "error");
-      if (json.translatorWoken === false && json.translatorWakeReason) {
-        toast(
-          "Na fila, mas as máquinas não acordaram na hora — ele roda no próximo horário. " +
-            `Motivo: ${json.translatorWakeReason}`,
-          "error",
-        );
-      }
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Erro ao traduzir.", "error");
-    } finally {
-      setTranslating(false);
-    }
   }
 
   async function importTranslations(file: File) {
@@ -196,9 +134,6 @@ export function NovelActions({
   }
 
   const readChapter = continueChapter ?? firstChapter;
-  const hasNvidiaKey = configuredProviders.includes("nvidia");
-  const hasTranslationKey =
-    hasNvidiaKey || configuredProviders.includes("gemini");
   const pendingCount = Math.max(0, totalChapters - translatedCount);
 
   return (
@@ -243,32 +178,27 @@ export function NovelActions({
       <div className="rounded-2xl border border-violet-500/40 bg-violet-500/10 p-4">
         <p className="flex items-center gap-2 text-sm font-bold">
           <Languages className="h-4 w-4 text-accent" aria-hidden />
-          Tradução em segundo plano
+          Tradução
         </p>
         <p className="mt-1.5 text-sm leading-relaxed text-dim">
           {totalChapters > 0
             ? `${translatedCount} de ${totalChapters} capítulo(s) traduzidos para português. `
             : ""}
-          A tradução usa suas chaves (NVIDIA e Gemma 4 grátis), fica salva
-          no site e aparece para todo mundo. Aperte uma vez e pode navegar enquanto traduz.
+          A tradução é feita pelo Muse, com imagens das cenas, depois da
+          aprovação do admin. Capítulo ainda no original dá para ler com o
+          tradutor do navegador (botão dentro do capítulo).
         </p>
         {translationStatus !== "approved" ? (
           <p className="mt-2 text-sm font-medium text-amber-300">
             {translationStatus === "rejected"
-              ? "A tradução automática desta obra não foi aprovada pelo admin. A leitura segue com o tradutor do navegador (botão dentro do capítulo)."
-              : "A tradução automática desta obra aguarda aprovação do admin. Enquanto isso, leia com o tradutor do navegador (botão dentro do capítulo)."}
+              ? "A tradução desta obra não foi aprovada pelo admin. A leitura segue com o tradutor do navegador."
+              : "A tradução desta obra aguarda aprovação do admin."}
           </p>
         ) : pendingCount > 0 ? (
-          <button
-            onClick={translateAll}
-            disabled={translating || !hasTranslationKey}
-            className="btn-primary mt-3 px-5"
-          >
-            <Languages className="h-4 w-4" aria-hidden />
-            {translating
-              ? "Enfileirando…"
-              : `Traduzir capítulos pendentes (${pendingCount})`}
-          </button>
+          <p className="mt-2 text-sm font-medium text-violet-200">
+            Tradução aprovada: o Muse traduz os {pendingCount} capítulo(s)
+            pendentes e publica aqui.
+          </p>
         ) : (
           totalChapters > 0 && (
             <p className="mt-2 text-sm font-medium text-emerald-300">
@@ -292,15 +222,6 @@ export function NovelActions({
               }}
             />
           </label>
-        )}
-        {!hasTranslationKey && pendingCount > 0 && (
-          <p className="mt-2 text-sm text-amber-300">
-            Cadastre sua chave NVIDIA ou Gemini em{" "}
-            <Link href="/traducao" className="font-semibold underline">
-              Tradução (menu ⋮)
-            </Link>{" "}
-            para traduzir.
-          </p>
         )}
       </div>
     </div>

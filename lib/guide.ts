@@ -32,7 +32,7 @@ export const GUIDE_STEPS = [
   },
   {
     title: "6. Traduza os capítulos",
-    body: "Sua obra entra no ar na hora. A tradução automática é liberada pelo admin: depois da aprovação, na página da obra, toque em “Traduzir capítulos pendentes” e as máquinas traduzem em segundo plano com a sua chave (NVIDIA e Gemma 4 grátis), com a tradução salva para todo mundo. Enquanto a tradução não é aprovada (ou não fica pronta), o capítulo no original dá para ler com o tradutor do navegador, pelo botão dentro do capítulo. A capa também pode ser gerada por IA, no botão embaixo da capa.",
+    body: "Sua obra entra no ar na hora. A tradução é feita pelo Muse depois que o admin aprova: os capítulos são traduzidos e publicados já em português, com imagens das cenas. Enquanto a tradução não é aprovada (ou não fica pronta), o capítulo no original dá para ler com o tradutor do navegador, pelo botão dentro do capítulo. A capa também pode ser gerada por IA, no botão embaixo da capa (usa sua chave NVIDIA, cadastrada em Tradução no menu ⋮).",
     href: "/traducao",
     cta: "Gerar capa",
   },
