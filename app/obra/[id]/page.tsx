@@ -78,7 +78,11 @@ export default async function ObraPage({
                 {" · "}
               </>
             ) : null}
-            <span className="font-semibold text-accent">Novel</span>
+            <span className="font-semibold text-accent">
+              {novel.genres?.find((g) =>
+                ["Manhwa", "Mangá", "Manhua", "Novel"].includes(g),
+              ) ?? "Novel"}
+            </span>
           </p>
           {novel.genres?.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">
