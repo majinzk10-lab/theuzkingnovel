@@ -98,6 +98,6 @@ create or replace view public.my_profile
 with (security_invoker = false) as
 select
   id, username, display_name, avatar_url, role,
-  is_adult_confirmed, adult_confirmed_at, access_granted, created_at, updated_at
+  is_adult_confirmed, adult_confirmed_at, created_at, updated_at, access_granted
 from public.profiles
 where id = auth.uid();
