@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AgeGate } from "@/components/AgeGate";
 import { EmptyState } from "@/components/EmptyState";
 import { Reader } from "@/components/Reader";
+import { PendingChapterGate } from "@/components/PendingChapterGate";
 import { ViewCounter } from "@/components/CoverAndViews";
 import { getChapter, getNovel, listChapters } from "@/lib/data";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -28,7 +29,11 @@ export default async function LerPage({
     getChapter(novelId, number),
     listChapters(novelId),
   ]);
-  if (!novel || !result) notFound();
+  if (!novel) notFound();
+  if (!novel.published) {
+    return <PendingChapterGate novelId={novelId} chapterNumber={number} />;
+  }
+  if (!result) notFound();
   const { chapter, images } = result;
   const numbers = chapters.map((c) => c.number).sort((a, b) => a - b);
   const idx = numbers.indexOf(number);

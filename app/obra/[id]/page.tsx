@@ -8,6 +8,7 @@ import { ChapterList } from "@/components/ChapterList";
 import { Comments } from "@/components/Comments";
 import { EmptyState } from "@/components/EmptyState";
 import { NovelActions } from "@/components/NovelActions";
+import { PendingNovelGate } from "@/components/PendingNovelGate";
 import { NovelCover } from "@/components/NovelCard";
 import {
   getNovel,
@@ -40,6 +41,7 @@ export default async function ObraPage({
   }
   const novel = await getNovel(id);
   if (!novel) notFound();
+  if (!novel.published) return <PendingNovelGate novelId={id} />;
   const [chapters, credits, statsMap] = await Promise.all([
     listChapters(id),
     getTranslationCredits(id),

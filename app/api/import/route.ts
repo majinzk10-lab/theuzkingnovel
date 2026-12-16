@@ -74,9 +74,15 @@ export async function POST(req: Request) {
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  const isAdminUser = profile?.role === "admin";
   const { data: existing } = await supabase
     .from("novels")
-    .select("id, title, published, owner_id");
+    .select("id, title, published, owner_id, review_status");
   const normalizedTitle = normalize(body.title!.trim());
   const duplicate = normalizedTitle
     ? (existing ?? []).find(
@@ -86,9 +92,20 @@ export async function POST(req: Request) {
       )
     : undefined;
   if (duplicate && !duplicate.published) {
-    // Obra sua que ficou invisível: publica e devolve ela, sem duplicar.
-    await supabase.from("novels").update({ published: true }).eq("id", duplicate.id);
-    return NextResponse.json({ novelId: duplicate.id, chapters: chapters.length });
+    // Obra sua ainda não publicada: admin publica; demais voltam para
+    // a fila de revisão (sem duplicar).
+    await supabase
+      .from("novels")
+      .update({
+        published: isAdminUser,
+        review_status: isAdminUser ? "approved" : "pending",
+      })
+      .eq("id", duplicate.id);
+    return NextResponse.json({
+      novelId: duplicate.id,
+      chapters: chapters.length,
+      pendingReview: !isAdminUser,
+    });
   }
   if (duplicate) {
     return NextResponse.json(
@@ -114,7 +131,9 @@ export async function POST(req: Request) {
       rights_type: body.rightsType,
       rights_declaration: body.rightsDeclaration.trim(),
       source_format: body.sourceFormat ?? "manual",
-      published: true,
+      // Só o admin publica direto; os demais enviam para revisão.
+      published: isAdminUser,
+      review_status: isAdminUser ? "approved" : "pending",
     })
     .select("id")
     .single();
@@ -235,5 +254,5 @@ export async function POST(req: Request) {
     metadata: { chapters: rows.length, rights_type: body.rightsType },
   });
 
-  return NextResponse.json({ novelId: novel.id, chapters: rows.length });
+  return NextResponse.json({ novelId: novel.id, chapters: rows.length , pendingReview: !isAdminUser });
 }

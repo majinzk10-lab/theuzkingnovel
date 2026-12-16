@@ -30,6 +30,22 @@ export async function POST(req: Request) {
 
   const supabase = getServiceSupabase();
 
+  // Obra em revisão não traduz: só depois da aprovação do admin.
+  const { data: novelRow } = await supabase
+    .from("novels")
+    .select("published")
+    .eq("id", body.novelId)
+    .maybeSingle();
+  if (!novelRow) {
+    return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
+  }
+  if (!novelRow.published) {
+    return NextResponse.json(
+      { error: "Esta obra ainda está em revisão. A tradução libera depois da aprovação." },
+      { status: 403 },
+    );
+  }
+
   // Capítulos são traduzidos com NVIDIA (Nemotron). O Gemini é só
   // reserva de capa e não traduz capítulos.
   const { data: credentials } = await supabase

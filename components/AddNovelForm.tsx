@@ -291,7 +291,12 @@ export function AddNovelForm() {
         if (!batchRes.ok) throw new Error(batchJson.error ?? "Falha ao publicar lote de capítulos.");
         i = end;
       }
-      toast(`Obra publicada com ${chaptersToSend.length} capítulo(s).`, "success");
+      toast(
+        json.pendingReview
+          ? `Obra enviada com ${chaptersToSend.length} capítulo(s)! Ela entra no ar depois da aprovação do admin.`
+          : `Obra publicada com ${chaptersToSend.length} capítulo(s).`,
+        "success",
+      );
       window.location.href = `/obra/${json.novelId}`;
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erro ao importar.", "error");

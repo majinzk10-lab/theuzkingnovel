@@ -32,6 +32,28 @@ export function SettingsPanel() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [deduping, setDeduping] = useState(false);
+  const [myNovels, setMyNovels] = useState<
+    { id: string; title: string; published: boolean; review_status: string }[]
+  >([]);
+  const [isAdminUser, setIsAdminUser] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    (async () => {
+      const supabase = getBrowserSupabase();
+      if (!supabase) return;
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) return;
+      const res = await fetch("/api/my-novels", {
+        headers: { Authorization: `Bearer ${session.session.access_token}` },
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      setMyNovels(json.novels ?? []);
+      setIsAdminUser(Boolean(json.isAdmin));
+      setPendingCount(json.pendingCount ?? 0);
+    })();
+  }, []);
 
   async function removeDuplicates() {
     const supabase = getBrowserSupabase();
@@ -235,6 +257,50 @@ export function SettingsPanel() {
         >
           {deduping ? "Removendo…" : "Remover obras duplicadas"}
         </button>
+      </section>
+
+      <section className="panel p-4 sm:p-5" aria-label="Minhas obras">
+        <h2 className="section-title">Minhas obras</h2>
+        {isAdminUser && (
+          <Link href="/admin/revisao" className="btn-primary mt-3 inline-flex px-5">
+            Revisar obras enviadas{pendingCount > 0 ? ` (${pendingCount} aguardando)` : ""}
+          </Link>
+        )}
+        {myNovels.length === 0 ? (
+          <p className="mt-2 text-sm text-ink/70">
+            Você ainda não adicionou nenhuma obra.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {myNovels.map((n) => (
+              <li key={n.id} className="flex items-center justify-between gap-3">
+                <Link href={`/obra/${n.id}`} className="min-w-0 truncate text-sm font-medium hover:underline">
+                  {n.title}
+                </Link>
+                <span
+                  className={
+                    n.published
+                      ? "shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-300"
+                      : n.review_status === "rejected"
+                        ? "shrink-0 rounded-full bg-red-500/15 px-2.5 py-1 text-xs font-bold text-red-300"
+                        : "shrink-0 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300"
+                  }
+                >
+                  {n.published
+                    ? "No ar"
+                    : n.review_status === "rejected"
+                      ? "Não aprovada"
+                      : "Aguardando aprovação"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!isAdminUser && (
+          <p className="mt-3 text-xs text-ink/60">
+            Obras novas passam pela aprovação do admin antes de entrar no ar.
+          </p>
+        )}
       </section>
 
       <section aria-label="Guia completo do site">
