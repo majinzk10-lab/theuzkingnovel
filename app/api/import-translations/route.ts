@@ -33,10 +33,25 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as {
     novelId?: string;
     chapters?: ImportChapter[];
-    novel?: { synopsis?: string; genres?: string[]; coverBase64?: string };
+    novel?: {
+      synopsis?: string;
+      genres?: string[];
+      coverBase64?: string;
+      title?: string;
+      author?: string;
+      originalLanguage?: string;
+      status?: string;
+    };
   } | null;
   const hasNovelUpdate = Boolean(
-    body?.novel && (body.novel.synopsis || body.novel.genres?.length || body.novel.coverBase64),
+    body?.novel &&
+      (body.novel.synopsis ||
+        body.novel.genres?.length ||
+        body.novel.coverBase64 ||
+        body.novel.title ||
+        body.novel.author !== undefined ||
+        body.novel.originalLanguage ||
+        body.novel.status),
   );
   if (!body?.novelId || (!Array.isArray(body.chapters) && !hasNovelUpdate) || ((body.chapters?.length ?? 0) === 0 && !hasNovelUpdate)) {
     return NextResponse.json(
@@ -63,6 +78,14 @@ export async function POST(req: Request) {
   let novelUpdated = false;
   if (hasNovelUpdate && body.novel) {
     const update: Record<string, unknown> = {};
+    if (body.novel.title?.trim()) update.title = body.novel.title.trim();
+    if (body.novel.author !== undefined) update.author = body.novel.author.trim() || null;
+    if (body.novel.originalLanguage?.trim()) {
+      update.original_language = body.novel.originalLanguage.trim();
+    }
+    if (body.novel.status && ["ongoing", "completed", "hiatus"].includes(body.novel.status)) {
+      update.status = body.novel.status;
+    }
     if (body.novel.synopsis?.trim()) update.synopsis = body.novel.synopsis.trim();
     if (body.novel.genres?.length) {
       update.genres = body.novel.genres
