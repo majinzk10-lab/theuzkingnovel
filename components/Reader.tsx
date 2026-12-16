@@ -61,7 +61,10 @@ export function Reader({
   novelTitle,
   chapterNumber,
   chapterTitle,
-  text,
+  translatedText,
+  originalText,
+  originalLanguage,
+  initialVersion,
   isTranslated,
   images,
   prevChapter,
@@ -73,7 +76,10 @@ export function Reader({
   novelTitle: string;
   chapterNumber: number;
   chapterTitle: string;
-  text: string;
+  translatedText: string | null;
+  originalText: string;
+  originalLanguage: string | null;
+  initialVersion: "traduzido" | "original" | null;
   isTranslated: boolean;
   images: ChapterImage[];
   prevChapter: number | null;
@@ -91,6 +97,36 @@ export function Reader({
   const lastScrollTop = useRef(0);
   const saveTimer = useRef<number | null>(null);
   const restored = useRef(false);
+
+  // Versão de leitura: traduzido pelo Muse ou texto original.
+  const hasTranslation = Boolean(isTranslated && translatedText);
+  const [version, setVersion] = useState<"traduzido" | "original">(
+    hasTranslation && initialVersion !== "original" ? "traduzido" : "original",
+  );
+  useEffect(() => {
+    if (!hasTranslation || initialVersion) return;
+    try {
+      if (localStorage.getItem("tkn-reading-version") === "original") {
+        setVersion("original");
+      }
+    } catch {
+      /* ignora */
+    }
+  }, [hasTranslation, initialVersion]);
+  const chooseVersion = useCallback(
+    (next: "traduzido" | "original") => {
+      setVersion(next);
+      try {
+        localStorage.setItem("tkn-reading-version", next);
+      } catch {
+        /* ignora */
+      }
+      router.replace(`/ler/${novelId}/${chapterNumber}?v=${next}`, { scroll: false });
+    },
+    [novelId, chapterNumber, router],
+  );
+  const text = version === "traduzido" && translatedText ? translatedText : originalText;
+  const versionSuffix = hasTranslation && version === "original" ? "?v=original" : "";
 
   const isManhwa = settings.mode === "manhwa" || (paragraphsEmpty(images, text));
   const accent = isManhwa ? "#14b8a6" : "#8b5cf6";
@@ -333,6 +369,48 @@ export function Reader({
               </span>
             ) : null}
           </h1>
+          {hasTranslation && (
+            <div
+              className="mt-4 flex rounded-full border p-1 font-sans text-sm font-semibold"
+              style={{ borderColor: theme.line, background: theme.bar }}
+              role="group"
+              aria-label="Versão de leitura"
+            >
+              <button
+                onClick={() => chooseVersion("traduzido")}
+                aria-pressed={version === "traduzido"}
+                className="flex-1 rounded-full px-3 py-2 transition"
+                style={
+                  version === "traduzido"
+                    ? { background: accent, color: "#fff" }
+                    : { color: theme.text, opacity: 0.7 }
+                }
+              >
+                Traduzido pelo Muse
+              </button>
+              <button
+                onClick={() => chooseVersion("original")}
+                aria-pressed={version === "original"}
+                className="flex-1 rounded-full px-3 py-2 transition"
+                style={
+                  version === "original"
+                    ? { background: accent, color: "#fff" }
+                    : { color: theme.text, opacity: 0.7 }
+                }
+              >
+                Original
+              </button>
+            </div>
+          )}
+          {hasTranslation && version === "original" && (
+            <p
+              className="mt-4 rounded-xl border px-4 py-3 text-sm"
+              style={{ borderColor: theme.line, background: theme.bar }}
+            >
+              Você está lendo o texto original. Para ler em português, toque
+              em “Traduzido pelo Muse” acima.
+            </p>
+          )}
           {!isTranslated && (
             <p
               className="mt-4 rounded-xl border px-4 py-3 text-sm"
@@ -345,7 +423,7 @@ export function Reader({
           )}
 
           <article
-            lang={isTranslated ? "pt-BR" : "en"}
+            lang={version === "traduzido" ? "pt-BR" : (originalLanguage ?? "en")}
             className="mt-6 text-justify font-serif"
             style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
           >
@@ -381,7 +459,7 @@ export function Reader({
           <nav className="mt-10 flex gap-3 font-sans">
             {prevChapter !== null ? (
               <Link
-                href={`/ler/${novelId}/${prevChapter}`}
+                href={`/ler/${novelId}/${prevChapter}${versionSuffix}`}
                 className="flex flex-1 items-center justify-center gap-1 rounded-xl border px-4 py-3 text-sm font-semibold"
                 style={{ borderColor: theme.line }}
               >
@@ -397,7 +475,7 @@ export function Reader({
             )}
             {nextChapter !== null ? (
               <Link
-                href={`/ler/${novelId}/${nextChapter}`}
+                href={`/ler/${novelId}/${nextChapter}${versionSuffix}`}
                 className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white"
               >
                 Próximo <ChevronRight className="h-4 w-4" aria-hidden />
@@ -424,7 +502,7 @@ export function Reader({
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 pb-[env(safe-area-inset-bottom)]">
           {prevChapter !== null ? (
             <Link
-              href={`/ler/${novelId}/${prevChapter}`}
+              href={`/ler/${novelId}/${prevChapter}${versionSuffix}`}
               className="flex items-center gap-1 rounded-xl px-3 py-3 text-sm font-semibold hover:opacity-70"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden /> Anterior
@@ -443,7 +521,7 @@ export function Reader({
           </button>
           {nextChapter !== null ? (
             <Link
-              href={`/ler/${novelId}/${nextChapter}`}
+              href={`/ler/${novelId}/${nextChapter}${versionSuffix}`}
               className="flex items-center gap-1 rounded-xl bg-primary px-3.5 py-2.5 text-sm font-semibold text-white"
             >
               Próximo <ChevronRight className="h-4 w-4" aria-hidden />
@@ -590,7 +668,7 @@ export function Reader({
                     {filteredChapters.map((c) => (
                       <li key={c.number} style={{ borderColor: theme.line }}>
                         <Link
-                          href={`/ler/${novelId}/${c.number}`}
+                          href={`/ler/${novelId}/${c.number}${versionSuffix}`}
                           onClick={() => setSheet(null)}
                           className={`flex items-center justify-between gap-3 py-3 text-sm ${
                             c.number === chapterNumber ? "font-bold text-accent" : ""

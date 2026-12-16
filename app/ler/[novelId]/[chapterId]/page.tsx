@@ -12,10 +12,15 @@ export const dynamic = "force-dynamic";
 /** A rota usa o número do capítulo: /ler/[novelId]/[número]. */
 export default async function LerPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ novelId: string; chapterId: string }>;
+  searchParams: Promise<{ v?: string }>;
 }) {
   const { novelId, chapterId } = await params;
+  const { v } = await searchParams;
+  const initialVersion =
+    v === "original" ? "original" : v === "traduzido" ? "traduzido" : null;
   const number = Number(chapterId);
   if (!isSupabaseConfigured() || !Number.isInteger(number)) {
     return (
@@ -47,7 +52,10 @@ export default async function LerPage({
       novelTitle={novel.title}
       chapterNumber={chapter.number}
       chapterTitle={chapter.title}
-      text={chapter.translated_text ?? chapter.original_text ?? ""}
+      translatedText={chapter.is_translated ? chapter.translated_text : null}
+      originalText={chapter.original_text ?? chapter.translated_text ?? ""}
+      originalLanguage={novel.original_language}
+      initialVersion={initialVersion}
       isTranslated={chapter.is_translated}
       images={images}
       prevChapter={idx > 0 ? numbers[idx - 1] : null}

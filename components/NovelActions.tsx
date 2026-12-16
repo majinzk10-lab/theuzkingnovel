@@ -135,12 +135,23 @@ export function NovelActions({
 
   const readChapter = continueChapter ?? firstChapter;
   const pendingCount = Math.max(0, totalChapters - translatedCount);
+  // Respeita a versão de leitura escolhida (traduzido/original).
+  const [readSuffix, setReadSuffix] = useState("");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("tkn-reading-version") === "original") {
+        setReadSuffix("?v=original");
+      }
+    } catch {
+      /* ignora */
+    }
+  }, []);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2.5">
         {readChapter !== null && (
-          <Link href={`/ler/${novelId}/${readChapter}`} className="btn-primary px-5">
+          <Link href={`/ler/${novelId}/${readChapter}${readSuffix}`} className="btn-primary px-5">
             <BookOpen className="h-4 w-4" aria-hidden />
             {continueChapter ? `Continuar no capítulo ${continueChapter}` : "Começar a ler"}
           </Link>
