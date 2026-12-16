@@ -35,17 +35,21 @@ function assetUrls(html: string): string[] {
   return [...urls];
 }
 
-async function cacheUrl(cache: Cache, url: string): Promise<string | null> {
+async function cacheUrl(
+  cache: Cache,
+  url: string,
+): Promise<{ ok: boolean; html: string | null }> {
   try {
     const res = await fetch(url, { credentials: "same-origin" });
-    if (!res.ok) return null;
+    if (!res.ok) return { ok: false, html: null };
     const copy = res.clone();
     await cache.put(url, copy);
-    return res.headers.get("content-type")?.includes("text/html")
+    const html = res.headers.get("content-type")?.includes("text/html")
       ? await res.text()
       : null;
+    return { ok: true, html };
   } catch {
-    return null;
+    return { ok: false, html: null };
   }
 }
 
@@ -81,16 +85,16 @@ export function DownloadOffline({
             ? "Baixando a obra…"
             : `Baixando capítulo ${i} de ${chapterNumbers.length}…`,
         );
-        const html = await cacheUrl(cache, pages[i]);
+        const { ok, html } = await cacheUrl(cache, pages[i]);
+        if (ok && i > 0) okChapters++;
         if (html) {
-          if (i > 0) okChapters++;
           for (const asset of assetUrls(html)) assets.add(asset);
         }
       }
       setProgress("Baixando imagens…");
       let okAssets = 0;
       for (const asset of assets) {
-        if (await cacheUrl(cache, asset)) okAssets++;
+        if ((await cacheUrl(cache, asset)).ok) okAssets++;
       }
       toast(
         okChapters > 0
