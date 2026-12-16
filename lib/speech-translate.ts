@@ -127,7 +127,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-${cacheKey}`;
+  const cacheId = `tkn-speech-v2-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -141,6 +141,10 @@ export async function translatePageSpeech(
   ]);
   const ocrLang = OCR_LANG[sourceLanguage ?? ""] ?? "eng";
   const result = await tesseract.recognize(imageUrl, ocrLang);
+  const looksLikeText = (text: string) => {
+    const letters = (text.match(/\p{L}/gu) ?? []).length;
+    return letters >= 3 && letters / text.length >= 0.55;
+  };
   const rawLines = (result.data.lines ?? [])
     .map((line) => ({
       text: line.words.map((w) => w.text).join(" ").trim(),
@@ -149,9 +153,12 @@ export async function translatePageSpeech(
         line.words.reduce((sum, w) => sum + w.confidence, 0) /
         Math.max(1, line.words.length),
     }))
-    .filter((line) => line.text.length >= 2 && line.confidence > 45);
+    .filter(
+      (line) =>
+        line.text.length >= 3 && line.confidence > 62 && looksLikeText(line.text),
+    );
 
-  const blocks = groupLines(rawLines, size.width);
+  const blocks = groupLines(rawLines, size.width).filter((b) => looksLikeText(b.text));
   const translated: SpeechBlock[] = [];
   for (const block of blocks) {
     let text = block.text;
@@ -160,6 +167,7 @@ export async function translatePageSpeech(
     } catch {
       /* mantém o texto lido */
     }
+    if (!looksLikeText(text)) continue;
     translated.push({
       text: block.text,
       translated: text,
