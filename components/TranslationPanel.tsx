@@ -122,7 +122,7 @@ function CredentialForm({
       body: JSON.stringify({ provider, id }),
     });
     if (res.ok) {
-      toast(`Chave ${label} revogada. Nenhuma tradução nova usará essa API.`, "success");
+      toast(`Chave ${label} revogada. Nenhuma capa nova usará essa chave.`, "success");
       onChanged();
     }
   }
@@ -137,8 +137,8 @@ function CredentialForm({
       {keys.length > 0 ? (
         <div className="mt-3 space-y-2 text-sm">
           <p className="text-dim">
-            {keys.length} chave(s) ativa(s) — ilimitadas, doando para a fila
-            da comunidade:
+            {keys.length} chave(s) ativa(s) — para gerar capas com IA no
+            site:
           </p>
           {keys.map((k) => (
             <div key={k.id} className="flex flex-wrap items-center gap-3">
@@ -173,7 +173,7 @@ function CredentialForm({
           min={1}
           value={dailyLimit}
           onChange={(e) => setDailyLimit(e.target.value)}
-          placeholder="Limite diário de capítulos (opcional)"
+          placeholder="Limite diário de uso (opcional)"
           aria-label={`Limite diário ${label}`}
           className="input"
         />
@@ -185,9 +185,10 @@ function CredentialForm({
             required
             className="mt-0.5 h-4 w-4"
           />
-          Consinto com o uso da minha chave {label} nas minhas traduções
-          e, como doação, nas de outras novels da fila da comunidade, até
-          eu revogar. Entendo que o consumo/limite é da minha conta {label}.
+          Consinto com o uso da minha chave {label} para gerar capas com
+          IA no site — nas minhas obras e, como doação, nas obras de
+          outras pessoas — até eu revogar. Entendo que o consumo/limite é
+          da minha conta {label}.
         </label>
         <button disabled={busy} className="btn-primary">
           {busy

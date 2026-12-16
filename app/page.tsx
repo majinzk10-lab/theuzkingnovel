@@ -79,14 +79,15 @@ const MEDALS = ["text-amber-400", "text-slate-300", "text-amber-700"];
 
 function RankingPanel({ ranking }: { ranking: RankingRow[] }) {
   return (
-    <section aria-label="Ranking de doadores de API" className="panel p-4">
+    <section aria-label="Ranking de colaboradores" className="panel p-4">
       <h2 className="section-title flex items-center gap-2">
         <Crown className="h-5 w-5 text-amber-400" aria-hidden />
-        Maiores doadores de API
+        Quem já ajudou a traduzir
       </h2>
       {ranking.length === 0 ? (
         <p className="mt-2 text-sm text-dim">
-          O ranking aparece quando alguém traduzir com a própria chave NVIDIA.
+          O ranking aparece quando os primeiros colaboradores ajudarem a
+          traduzir.
         </p>
       ) : (
         <ol className="mt-3 divide-y divide-line/70">

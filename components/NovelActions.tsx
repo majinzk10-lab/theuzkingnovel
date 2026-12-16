@@ -196,8 +196,9 @@ export function NovelActions({
           </p>
         ) : pendingCount > 0 ? (
           <p className="mt-2 text-sm font-medium text-violet-200">
-            Tradução aprovada: o Muse traduz os {pendingCount} capítulo(s)
-            pendentes e publica aqui.
+            Tradução aprovada: os capítulos traduzidos pelo Muse são
+            publicados aqui. Se algum capítulo ficar no original, dá para
+            ler com o tradutor do navegador.
           </p>
         ) : (
           totalChapters > 0 && (

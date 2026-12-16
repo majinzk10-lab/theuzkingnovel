@@ -87,7 +87,7 @@ export default function RevisaoPage() {
       <h1 className="page-title">Solicitações de tradução ({pending.length})</h1>
       <p className="text-sm text-ink/70">
         Estas obras já estão no ar (leitura com o tradutor do navegador).
-        Aprovar libera a tradução automática pelas máquinas.
+        Aprovar libera a tradução feita pelo Muse.
       </p>
       {pending.length === 0 && (
         <p className="panel p-5 text-sm text-ink/80">

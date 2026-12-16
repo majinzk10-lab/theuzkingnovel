@@ -52,8 +52,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         {mode === "signup" ? "Criar conta" : "Entrar"}
       </h1>
       <p className="mt-1 text-sm text-dim">
-        Cada pessoa tem seu usuário e senha, com estante, favoritos, histórico,
-        fila de imagens e chaves de IA próprios.
+        Cada pessoa tem seu usuário e senha, com estante, favoritos, histórico
+        e capas geradas com IA.
       </p>
       {!isSupabaseConfigured() && (
         <p className="mt-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">

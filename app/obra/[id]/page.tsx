@@ -163,8 +163,9 @@ export default async function ObraPage({
           <h3 className="text-sm font-bold">Tradução desta obra</h3>
           {credits.length === 0 ? (
             <p className="mt-1.5 text-sm text-dim">
-              Ninguém traduziu esta obra ainda. Quem usar a própria chave
-              NVIDIA aparece aqui, com os números.
+              Ninguém traduziu esta obra ainda. A tradução é feita pelo
+              Muse depois da aprovação do admin; quem ajudar a traduzir
+              aparece aqui, com os números.
             </p>
           ) : (
             <ul className="mt-2.5 space-y-2 text-sm">

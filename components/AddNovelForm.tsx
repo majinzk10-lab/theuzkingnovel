@@ -345,7 +345,7 @@ export function AddNovelForm() {
       }
       toast(
         json.pendingTranslation
-          ? `Obra publicada com ${chaptersToSend.length} capítulo(s)! A tradução automática entra depois da aprovação do admin; até lá, a leitura é com o tradutor do navegador.`
+          ? `Obra publicada com ${chaptersToSend.length} capítulo(s)! A tradução feita pelo Muse entra depois da aprovação do admin; até lá, a leitura é com o tradutor do navegador.`
           : `Obra publicada com ${chaptersToSend.length} capítulo(s).`,
         "success",
       );
