@@ -154,8 +154,11 @@ export function NovelActions({
   const [readSuffix, setReadSuffix] = useState("");
   useEffect(() => {
     try {
-      if (localStorage.getItem("tkn-reading-version") === "original") {
+      const saved = localStorage.getItem("tkn-reading-version");
+      if (saved === "original") {
         setReadSuffix("?v=original");
+      } else if (saved === "navegador") {
+        setReadSuffix("?v=navegador");
       }
     } catch {
       /* ignora */

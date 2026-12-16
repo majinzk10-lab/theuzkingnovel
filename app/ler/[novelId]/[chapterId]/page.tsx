@@ -20,7 +20,13 @@ export default async function LerPage({
   const { novelId, chapterId } = await params;
   const { v } = await searchParams;
   const initialVersion =
-    v === "original" ? "original" : v === "traduzido" ? "traduzido" : null;
+    v === "original"
+      ? "original"
+      : v === "traduzido"
+        ? "traduzido"
+        : v === "navegador"
+          ? "navegador"
+          : null;
   const number = Number(chapterId);
   if (!isSupabaseConfigured() || !Number.isInteger(number)) {
     return (

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
+import { BrowserTranslate } from "./BrowserTranslate";
 import type { ChapterImage } from "@/lib/types";
 
 type Theme = "dark" | "light" | "sepia";
@@ -79,7 +80,7 @@ export function Reader({
   translatedText: string | null;
   originalText: string;
   originalLanguage: string | null;
-  initialVersion: "traduzido" | "original" | null;
+  initialVersion: "traduzido" | "original" | "navegador" | null;
   isTranslated: boolean;
   images: ChapterImage[];
   prevChapter: number | null;
@@ -99,23 +100,31 @@ export function Reader({
   const restored = useRef(false);
   const xpAwarded = useRef(false);
 
-  // Versão de leitura: traduzido pelo Muse ou texto original.
+  // Versão de leitura: traduzido pelo Muse, texto original ou
+  // traduzido pelo navegador (widget do Google Tradutor).
   const hasTranslation = Boolean(isTranslated && translatedText);
-  const [version, setVersion] = useState<"traduzido" | "original">(
-    hasTranslation && initialVersion !== "original" ? "traduzido" : "original",
+  const [version, setVersion] = useState<"traduzido" | "original" | "navegador">(
+    initialVersion === "navegador"
+      ? "navegador"
+      : hasTranslation && initialVersion !== "original"
+        ? "traduzido"
+        : "original",
   );
   useEffect(() => {
-    if (!hasTranslation || initialVersion) return;
+    if (initialVersion) return;
     try {
-      if (localStorage.getItem("tkn-reading-version") === "original") {
-        setVersion("original");
+      const saved = localStorage.getItem("tkn-reading-version");
+      if (saved === "original" || saved === "navegador") {
+        setVersion(saved);
+      } else if (saved === "traduzido" && hasTranslation) {
+        setVersion("traduzido");
       }
     } catch {
       /* ignora */
     }
   }, [hasTranslation, initialVersion]);
   const chooseVersion = useCallback(
-    (next: "traduzido" | "original") => {
+    (next: "traduzido" | "original" | "navegador") => {
       setVersion(next);
       try {
         localStorage.setItem("tkn-reading-version", next);
@@ -127,7 +136,12 @@ export function Reader({
     [novelId, chapterNumber, router],
   );
   const text = version === "traduzido" && translatedText ? translatedText : originalText;
-  const versionSuffix = hasTranslation && version === "original" ? "?v=original" : "";
+  const versionSuffix =
+    version === "original" && hasTranslation
+      ? "?v=original"
+      : version === "navegador"
+        ? "?v=navegador"
+        : "";
 
   const isManhwa = settings.mode === "manhwa" || (paragraphsEmpty(images, text));
   const accent = isManhwa ? "#14b8a6" : "#8b5cf6";
@@ -382,13 +396,13 @@ export function Reader({
               </span>
             ) : null}
           </h1>
-          {hasTranslation && (
-            <div
-              className="mt-4 flex rounded-full border p-1 font-sans text-sm font-semibold"
-              style={{ borderColor: theme.line, background: theme.bar }}
-              role="group"
-              aria-label="Versão de leitura"
-            >
+          <div
+            className="mt-4 flex rounded-full border p-1 font-sans text-sm font-semibold"
+            style={{ borderColor: theme.line, background: theme.bar }}
+            role="group"
+            aria-label="Versão de leitura"
+          >
+            {hasTranslation && (
               <button
                 onClick={() => chooseVersion("traduzido")}
                 aria-pressed={version === "traduzido"}
@@ -401,20 +415,32 @@ export function Reader({
               >
                 Traduzido pelo Muse
               </button>
-              <button
-                onClick={() => chooseVersion("original")}
-                aria-pressed={version === "original"}
-                className="flex-1 rounded-full px-3 py-2 transition"
-                style={
-                  version === "original"
-                    ? { background: accent, color: "#fff" }
-                    : { color: theme.text, opacity: 0.7 }
-                }
-              >
-                Original
-              </button>
-            </div>
-          )}
+            )}
+            <button
+              onClick={() => chooseVersion("original")}
+              aria-pressed={version === "original"}
+              className="flex-1 rounded-full px-3 py-2 transition"
+              style={
+                version === "original"
+                  ? { background: accent, color: "#fff" }
+                  : { color: theme.text, opacity: 0.7 }
+              }
+            >
+              Original
+            </button>
+            <button
+              onClick={() => chooseVersion("navegador")}
+              aria-pressed={version === "navegador"}
+              className="flex-1 rounded-full px-3 py-2 transition"
+              style={
+                version === "navegador"
+                  ? { background: accent, color: "#fff" }
+                  : { color: theme.text, opacity: 0.7 }
+              }
+            >
+              Pelo navegador
+            </button>
+          </div>
           {hasTranslation && version === "original" && (
             <p
               className="mt-4 rounded-xl border px-4 py-3 text-sm"
@@ -424,14 +450,28 @@ export function Reader({
               em “Traduzido pelo Muse” acima.
             </p>
           )}
-          {!isTranslated && (
+          {version === "navegador" && (
+            <div
+              className="mt-4 rounded-xl border px-4 py-3 text-sm"
+              style={{ borderColor: theme.line, background: theme.bar }}
+            >
+              <p>
+                Tradução pelo navegador: escolha “Português” no tradutor
+                abaixo para ler este capítulo traduzido automaticamente.
+              </p>
+              <div className="mt-2">
+                <BrowserTranslate sourceLanguage={originalLanguage} />
+              </div>
+            </div>
+          )}
+          {!isTranslated && version !== "navegador" && (
             <p
               className="mt-4 rounded-xl border px-4 py-3 text-sm"
               style={{ borderColor: "rgba(245,158,11,0.5)", background: "rgba(245,158,11,0.1)" }}
             >
-              Este capítulo está no idioma original. Para ler em português,
-              use o tradutor do navegador no menu ⋮ do Chrome. A tradução
-              feita pelo Muse é publicada aqui depois da aprovação do admin.
+              Este capítulo está no idioma original. Para ler em português
+              agora, toque em “Pelo navegador” acima. A tradução feita pelo
+              Muse é publicada aqui depois da aprovação do admin.
             </p>
           )}
 
