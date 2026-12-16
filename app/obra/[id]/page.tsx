@@ -132,6 +132,7 @@ export default async function ObraPage({
           firstChapter={chapters[0]?.number ?? null}
           totalChapters={chapters.length}
           translatedCount={translatedCount}
+          ownerId={(novel as { owner_id?: string }).owner_id ?? null}
         />
         <DownloadOffline
           novelId={novel.id}

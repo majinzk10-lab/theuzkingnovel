@@ -17,17 +17,20 @@ export function NovelActions({
   firstChapter,
   totalChapters = 0,
   translatedCount = 0,
+  ownerId = null,
 }: {
   novelId: string;
   firstChapter: number | null;
   totalChapters?: number;
   translatedCount?: number;
+  ownerId?: string | null;
 }) {
   const toast = useToast();
   const [userId, setUserId] = useState<string | null>(null);
   const [favorite, setFavorite] = useState(false);
   const [rating, setRating] = useState(0);
   const [translating, setTranslating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [continueChapter, setContinueChapter] = useState<number | null>(null);
   const [configuredProviders, setConfiguredProviders] = useState<Provider[]>([]);
 
@@ -152,6 +155,44 @@ export function NovelActions({
     }
   }
 
+  async function importTranslations(file: File) {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) {
+      toast("Entre na sua conta para importar traduções.", "error");
+      return;
+    }
+    setImporting(true);
+    try {
+      const payload = JSON.parse(await file.text());
+      const res = await fetch("/api/import-translations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.session.access_token}`,
+        },
+        body: JSON.stringify({ ...payload, novelId }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Falha ao importar as traduções.");
+      const refused = (json.results ?? []).filter(
+        (r: { status: string }) => r.status === "recusado" || r.status === "erro",
+      );
+      toast(
+        refused.length
+          ? `${json.published} capítulo(s) publicados; ${refused.length} recusados/erro (veja os detalhes no arquivo).`
+          : `${json.published} capítulo(s) publicados com sucesso! 🎉`,
+        refused.length ? "error" : "success",
+      );
+      if (json.published > 0) setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Erro ao importar.", "error");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   const readChapter = continueChapter ?? firstChapter;
   const hasNvidiaKey = configuredProviders.includes("nvidia");
   const hasTranslationKey =
@@ -226,6 +267,23 @@ export function NovelActions({
               Todos os capítulos de texto já estão traduzidos. 🎉
             </p>
           )
+        )}
+        {userId && ownerId === userId && (
+          <label className="btn-ghost mt-3 cursor-pointer px-5">
+            <Languages className="h-4 w-4" aria-hidden />
+            {importing ? "Importando…" : "Importar traduções prontas (arquivo)"}
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              disabled={importing}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void importTranslations(file);
+                e.target.value = "";
+              }}
+            />
+          </label>
         )}
         {!hasTranslationKey && pendingCount > 0 && (
           <p className="mt-2 text-sm text-amber-300">

@@ -1,0 +1,150 @@
+import { NextResponse } from "next/server";
+import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
+import { findModelContamination } from "@/lib/server/translation-core";
+import { checkParagraphs } from "@/lib/language";
+
+export const maxDuration = 300;
+
+/**
+ * Importa traduções prontas (ex.: traduzidas pelo Muse) para uma obra
+ * do próprio usuário. Formato do arquivo (JSON):
+ * {
+ *   "novelId": "...",
+ *   "chapters": [
+ *     { "number": 12, "text": "texto traduzido...", "retranslate": false,
+ *       "images": [{ "paragraphIndex": 40, "base64": "..." }] }
+ *   ]
+ * }
+ * Cada capítulo passa pelas mesmas travas das máquinas: português
+ * válido, sem conversa de IA, tamanho compatível com o original.
+ * Capítulo já traduzido só é substituído com "retranslate": true.
+ */
+interface ImportChapter {
+  number: number;
+  text?: string;
+  retranslate?: boolean;
+  images?: { paragraphIndex: number; base64: string }[];
+}
+
+export async function POST(req: Request) {
+  const user = await getUserFromRequest(req);
+  if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  const body = (await req.json().catch(() => null)) as {
+    novelId?: string;
+    chapters?: ImportChapter[];
+  } | null;
+  if (!body?.novelId || !Array.isArray(body.chapters) || body.chapters.length === 0) {
+    return NextResponse.json(
+      { error: "Arquivo inválido: esperava { novelId, chapters: [...] }." },
+      { status: 400 },
+    );
+  }
+  const supabase = getServiceSupabase();
+  const { data: novel } = await supabase
+    .from("novels")
+    .select("id, owner_id, title")
+    .eq("id", body.novelId)
+    .maybeSingle();
+  if (!novel) return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
+  if (novel.owner_id !== user.id) {
+    return NextResponse.json(
+      { error: "Só o dono da obra pode importar traduções para ela." },
+      { status: 403 },
+    );
+  }
+
+  const results: { number: number; status: string; detail?: string }[] = [];
+  for (const item of body.chapters) {
+    const number = Number(item.number);
+    try {
+      const { data: chapter } = await supabase
+        .from("chapters")
+        .select("id, number, original_text, translated_text, is_translated")
+        .eq("novel_id", novel.id)
+        .eq("number", number)
+        .maybeSingle();
+      if (!chapter) {
+        results.push({ number, status: "erro", detail: "capítulo não existe" });
+        continue;
+      }
+      const text = (item.text ?? "").trim();
+      if (text) {
+        if (chapter.is_translated && chapter.translated_text && !item.retranslate) {
+          results.push({ number, status: "ignorado", detail: "já traduzido" });
+        } else {
+          const original = ((chapter.original_text as string | null) ?? "").trim();
+          const contamination = findModelContamination(text);
+          if (contamination) {
+            results.push({
+              number,
+              status: "recusado",
+              detail: `conversa de IA detectada ("${contamination}")`,
+            });
+            continue;
+          }
+          if (original && (text.length < original.length * 0.35 || text.length > original.length * 1.6)) {
+            results.push({ number, status: "recusado", detail: "tamanho incompatível com o original" });
+            continue;
+          }
+          const checks = checkParagraphs(text);
+          const ptRatio = checks.length
+            ? checks.filter((c) => c.ok).length / checks.length
+            : 0;
+          if (ptRatio < 0.8) {
+            results.push({
+              number,
+              status: "recusado",
+              detail: `só ${Math.round(ptRatio * 100)}% dos parágrafos em português`,
+            });
+            continue;
+          }
+          const { error } = await supabase
+            .from("chapters")
+            .update({
+              translated_text: text,
+              is_translated: true,
+              language_status: "published",
+              translated_by: user.id,
+              translated_with: "Muse (importado)",
+              published_at: new Date().toISOString(),
+            })
+            .eq("id", chapter.id);
+          if (error) throw new Error(error.message);
+          results.push({ number, status: item.retranslate ? "retraduzido" : "publicado" });
+        }
+      }
+      // Imagens das cenas (opcional): sobem para o bucket privado e
+      // aparecem no meio do capítulo, no parágrafo indicado.
+      for (const image of item.images ?? []) {
+        const buf = Buffer.from(image.base64, "base64");
+        if (buf.length < 20_000) continue; // imagem preta/vazia não entra
+        const path = `${user.id}/${novel.id}/${chapter.id}/${image.paragraphIndex}.jpg`;
+        const { error: upError } = await supabase.storage
+          .from("chapter-images")
+          .upload(path, buf, { contentType: "image/jpeg", upsert: true });
+        if (upError) throw new Error(upError.message);
+        await supabase.from("chapter_images").upsert(
+          {
+            chapter_id: chapter.id,
+            paragraph_index: image.paragraphIndex,
+            image_url: path,
+            model: "Muse (importado)",
+          },
+          { onConflict: "chapter_id,paragraph_index" },
+        );
+      }
+      if (!text && (item.images?.length ?? 0) > 0) {
+        results.push({ number, status: "imagens" });
+      }
+    } catch (err) {
+      results.push({
+        number,
+        status: "erro",
+        detail: err instanceof Error ? err.message : "erro desconhecido",
+      });
+    }
+  }
+
+  const published = results.filter((r) => ["publicado", "retraduzido"].includes(r.status)).length;
+  return NextResponse.json({ published, results });
+}
