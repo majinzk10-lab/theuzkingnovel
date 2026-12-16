@@ -173,7 +173,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v15-${cacheKey}`;
+  const cacheId = `tkn-speech-v16-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -252,10 +252,10 @@ export async function translatePageSpeech(
   for (const group of groups.values()) {
     if (group.length < 3) continue;
     const lineH = group.reduce((s, w) => s + (w.y1 - w.y0), 0) / group.length;
-    const gx0 = Math.min(...group.map((w) => w.x0)) - lineH * 0.6;
-    const gy0 = Math.min(...group.map((w) => w.y0)) - lineH * 0.6;
-    const gx1 = Math.max(...group.map((w) => w.x1)) + lineH * 0.6;
-    const gy1 = Math.max(...group.map((w) => w.y1)) + lineH * 0.6;
+    const gx0 = Math.min(...group.map((w) => w.x0)) - lineH * 0.9;
+    const gy0 = Math.min(...group.map((w) => w.y0)) - lineH * 0.9;
+    const gx1 = Math.max(...group.map((w) => w.x1)) + lineH * 0.9;
+    const gy1 = Math.max(...group.map((w) => w.y1)) + lineH * 0.9;
     for (const w of allWords) {
       if (usedWords.has(w) || w.confidence <= 5) continue;
       const cx = (w.x0 + w.x1) / 2;
@@ -309,6 +309,84 @@ export async function translatePageSpeech(
         b.text.length >= 8 &&
         b.x1 - b.x0 < size.width * 0.7,
     );
+  // Segunda leitura, só para achar balões que a primeira perdeu:
+  // entra apenas bloco novo, fora dos já encontrados, com os mesmos filtros.
+  try {
+    await worker.setParameters({ tessedit_pageseg_mode: "11" });
+    const second = await worker.recognize(imageUrl);
+    await worker.setParameters({ tessedit_pageseg_mode: "3" });
+    const extraWords = (second.data.words ?? [])
+      .map((w) => ({
+        text: cleanText(w.text),
+        confidence: w.confidence,
+        x0: w.bbox.x0 / scale,
+        y0: w.bbox.y0 / scale,
+        x1: w.bbox.x1 / scale,
+        y1: w.bbox.y1 / scale,
+      }))
+      .filter(
+        (w) =>
+          w.confidence > 30 &&
+          looksLikeText(w.text) &&
+          w.text.length >= 2 &&
+          !blocks.some((b) => {
+            const cx = (w.x0 + w.x1) / 2;
+            const cy = (w.y0 + w.y1) / 2;
+            return cx >= b.x0 - 6 && cx <= b.x1 + 6 && cy >= b.y0 - 6 && cy <= b.y1 + 6;
+          }),
+      );
+    const parent2 = extraWords.map((_, i) => i);
+    const find2 = (i: number): number =>
+      parent2[i] === i ? i : (parent2[i] = find2(parent2[i]));
+    for (let i = 0; i < extraWords.length; i++) {
+      for (let j = i + 1; j < extraWords.length; j++) {
+        const a = extraWords[i];
+        const b = extraWords[j];
+        const h = Math.max(a.y1 - a.y0, b.y1 - b.y0);
+        const dy = Math.abs((a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
+        const dx = Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1));
+        if (dy < h * 1.6 && dx < h * 1.8) parent2[find2(i)] = find2(j);
+      }
+    }
+    const groups2 = new Map<number, typeof extraWords>();
+    extraWords.forEach((w, i) => {
+      const root = find2(i);
+      groups2.set(root, [...(groups2.get(root) ?? []), w]);
+    });
+    for (const group of groups2.values()) {
+      if (group.length < 3) continue;
+      const avgConf = group.reduce((s, w) => s + w.confidence, 0) / group.length;
+      const longWords = group.filter((w) => w.text.length >= 4).length;
+      if (avgConf < 40 || longWords < 2) continue;
+      const lineH = group.reduce((s, w) => s + (w.y1 - w.y0), 0) / group.length;
+      const byY = [...group].sort((a, b) => (a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
+      const linesArr: (typeof group)[] = [];
+      for (const w of byY) {
+        const cy = (w.y0 + w.y1) / 2;
+        const line = linesArr.find(
+          (l) => Math.abs((l[0].y0 + l[0].y1) / 2 - cy) < lineH * 0.55,
+        );
+        if (line) line.push(w);
+        else linesArr.push([w]);
+      }
+      const text = cleanText(
+        linesArr
+          .map((l) => [...l].sort((a, b) => a.x0 - b.x0).map((w) => w.text).join(" "))
+          .join(" "),
+      );
+      if (!looksLikeText(text) || text.length < 8) continue;
+      blocks.push({
+        text,
+        x0: Math.min(...group.map((w) => w.x0)),
+        y0: Math.min(...group.map((w) => w.y0)),
+        x1: Math.max(...group.map((w) => w.x1)),
+        y1: Math.max(...group.map((w) => w.y1)),
+        lines: Math.max(1, linesArr.length),
+      });
+    }
+  } catch {
+    // A primeira leitura já vale; a segunda é só reforço.
+  }
   if (blocks.length === 0) throw new Error("no speech found");
   const translated: SpeechBlock[] = [];
   for (const block of blocks) {
