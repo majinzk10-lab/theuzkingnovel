@@ -13,6 +13,26 @@ export async function POST(req: Request) {
   const supabase = getServiceSupabase();
   const { data: novel } = await supabase.from("novels").select("*").eq("id", body.novelId).maybeSingle();
   if (!novel) return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
+  // Capa só o dono da obra ou o admin alteram. Obra travada pelo
+  // admin (ele arrumou capa/sinopse/tags): só o admin mexe.
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  const isAdmin = profile?.role === "admin";
+  if (!isAdmin && novel.owner_id !== user.id) {
+    return NextResponse.json(
+      { error: "Só o dono da obra ou o admin podem alterar a capa." },
+      { status: 403 },
+    );
+  }
+  if (!isAdmin && novel.admin_locked) {
+    return NextResponse.json(
+      { error: "Esta obra foi arrumada pelo admin e está travada: só ele pode alterar a capa." },
+      { status: 403 },
+    );
+  }
   const { data: credentials } = await supabase
     .from("api_credentials")
     .select("*")

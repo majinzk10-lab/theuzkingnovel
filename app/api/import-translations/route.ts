@@ -62,7 +62,7 @@ export async function POST(req: Request) {
   const supabase = getServiceSupabase();
   const { data: novel } = await supabase
     .from("novels")
-    .select("id, owner_id, title, translation_status")
+    .select("id, owner_id, title, translation_status, admin_locked")
     .eq("id", body.novelId)
     .maybeSingle();
   if (!novel) return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
@@ -70,6 +70,13 @@ export async function POST(req: Request) {
   if (novel.owner_id !== user.id && !userIsAdmin) {
     return NextResponse.json(
       { error: "Só o dono da obra pode importar traduções para ela." },
+      { status: 403 },
+    );
+  }
+  // Obra travada pelo admin: só ele altera capa, sinopse, tags e traduções.
+  if (novel.admin_locked && !userIsAdmin) {
+    return NextResponse.json(
+      { error: "Esta obra foi arrumada pelo admin e está travada: só ele pode alterar capa, sinopse, tags e traduções." },
       { status: 403 },
     );
   }
@@ -106,6 +113,8 @@ export async function POST(req: Request) {
       const { data: pub } = supabase.storage.from("covers").getPublicUrl(path);
       update.cover_url = `${pub.publicUrl}?v=${Date.now()}`;
     }
+    // Obra que o admin arruma fica travada: só ele altera depois.
+    if (userIsAdmin && Object.keys(update).length > 0) update.admin_locked = true;
     if (Object.keys(update).length > 0) {
       const { error: updError } = await supabase.from("novels").update(update).eq("id", novel.id);
       if (updError) return NextResponse.json({ error: updError.message }, { status: 500 });

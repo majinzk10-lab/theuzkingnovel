@@ -14,9 +14,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Lote vazio." }, { status: 400 });
   }
   const supabase = getServiceSupabase();
-  const { data: novel } = await supabase.from("novels").select("id, owner_id").eq("id", body.novelId).maybeSingle();
+  const { data: novel } = await supabase.from("novels").select("id, owner_id, admin_locked").eq("id", body.novelId).maybeSingle();
   if (!novel || novel.owner_id !== user.id) {
     return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
+  }
+  if (novel.admin_locked) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profile?.role !== "admin") {
+      return NextResponse.json(
+        { error: "Esta obra foi arrumada pelo admin e está travada: só ele pode alterar." },
+        { status: 403 },
+      );
+    }
   }
   const start = body.startNumber ?? 1;
   const rows = body.chapters.map((c, i) => ({

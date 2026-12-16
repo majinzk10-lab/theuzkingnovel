@@ -16,9 +16,35 @@ export function ViewCounter({ novelId, chapterId }: { novelId: string; chapterId
   return null;
 }
 
-export function GenerateCover({ novelId }: { novelId: string }) {
+export function GenerateCover({
+  novelId,
+  ownerId,
+  adminLocked,
+}: {
+  novelId: string;
+  ownerId?: string;
+  adminLocked?: boolean;
+}) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  // Capa só o dono ou o admin alteram; obra travada pelo admin, só ele.
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const supabase = getBrowserSupabase();
+      if (!supabase) return;
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) return;
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", session.session.user.id)
+        .maybeSingle();
+      const isAdmin = profile?.role === "admin";
+      setAllowed(isAdmin || (!adminLocked && ownerId === session.session.user.id));
+    })();
+  }, [ownerId, adminLocked]);
+  if (!allowed) return null;
   async function generate() {
     const supabase = getBrowserSupabase();
     if (!supabase) return;
