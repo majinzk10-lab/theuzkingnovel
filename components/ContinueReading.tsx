@@ -99,15 +99,15 @@ export function ContinueReading() {
                     src={item.cover_url}
                     alt={`Capa de ${item.novel_title}`}
                     loading="lazy"
-                    className="aspect-[2/3] w-16 shrink-0 rounded-lg object-cover shadow"
+                    className="aspect-[2/3] w-[4.5rem] shrink-0 rounded-lg object-cover shadow sm:w-20"
                   />
                 ) : (
-                  <div className="flex aspect-[2/3] w-16 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent/30 to-primary/40 p-1 text-center font-serif text-[10px] font-bold leading-tight shadow">
+                  <div className="flex aspect-[2/3] w-[4.5rem] shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent/30 to-primary/40 p-1 text-center font-serif text-[10px] font-bold leading-tight text-ink shadow sm:w-20">
                     {item.novel_title}
                   </div>
                 )}
                 <div className="min-w-0 flex-1 pr-6">
-                  <p className="line-clamp-2 font-serif text-base font-bold leading-snug">
+                  <p className="line-clamp-3 font-serif text-base font-bold leading-snug text-ink">
                     {item.novel_title}
                   </p>
                   <p className="mt-0.5 text-[13px] text-dim">
