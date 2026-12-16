@@ -36,6 +36,7 @@ export function NovelActions({
   const [userId, setUserId] = useState<string | null>(null);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [favorite, setFavorite] = useState(false);
   const [rating, setRating] = useState(0);
   const [importing, setImporting] = useState(false);
@@ -271,40 +272,59 @@ export function NovelActions({
         )}
       </div>
       )}
-      {userId && (ownerId === userId || isAdminUser) && (
+      {userId && (ownerId === userId || isAdminUser) && !confirmingDelete && (
         <button
           type="button"
-          disabled={deleting}
-          onClick={async () => {
-            if (
-              !window.confirm(
-                "Excluir esta obra de vez? Capítulos, imagens e comentários somem junto. Não dá para desfazer.",
-              )
-            )
-              return;
-            setDeleting(true);
-            try {
-              const supabase = getBrowserSupabase();
-              const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: null };
-              const res = await fetch(`/api/novels/${novelId}`, {
-                method: "DELETE",
-                headers: sessionData?.session
-                  ? { Authorization: `Bearer ${sessionData.session.access_token}` }
-                  : undefined,
-              });
-              if (!res.ok) throw new Error("delete failed");
-              toast("Obra excluída.");
-              router.push("/");
-              router.refresh();
-            } catch {
-              toast("Não consegui excluir a obra agora. Tente de novo.");
-              setDeleting(false);
-            }
-          }}
-          className="mt-3 text-sm font-medium text-red-400 underline-offset-4 hover:underline disabled:opacity-50"
+          onClick={() => setConfirmingDelete(true)}
+          className="mt-3 text-sm font-medium text-red-400 underline-offset-4 hover:underline"
         >
-          {deleting ? "Excluindo…" : "Excluir esta obra"}
+          Excluir esta obra
         </button>
+      )}
+      {confirmingDelete && (
+        <div className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 p-3">
+          <p className="text-sm text-red-200">
+            Excluir esta obra de vez? Capítulos, imagens e comentários somem
+            junto. Não dá para desfazer.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={async () => {
+                setDeleting(true);
+                try {
+                  const supabase = getBrowserSupabase();
+                  const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: null };
+                  const res = await fetch(`/api/novels/${novelId}`, {
+                    method: "DELETE",
+                    headers: sessionData?.session
+                      ? { Authorization: `Bearer ${sessionData.session.access_token}` }
+                      : undefined,
+                  });
+                  if (!res.ok) throw new Error("delete failed");
+                  toast("Obra excluída.");
+                  router.push("/");
+                  router.refresh();
+                } catch {
+                  toast("Não consegui excluir a obra agora. Tente de novo.");
+                  setDeleting(false);
+                }
+              }}
+              className="rounded-full bg-red-600 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {deleting ? "Excluindo…" : "Excluir de vez"}
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setConfirmingDelete(false)}
+              className="rounded-full border border-white/20 px-4 py-1.5 text-sm font-medium disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
