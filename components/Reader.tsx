@@ -17,6 +17,7 @@ import {
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
 import { translateParagraphs } from "@/lib/browser-translate";
+import { translatePageSpeech, type SpeechBlock } from "@/lib/speech-translate";
 import type { ChapterImage } from "@/lib/types";
 
 type Theme = "dark" | "light" | "sepia";
@@ -170,7 +171,7 @@ export function Reader({
   }, [version, originalLanguage]);
 
   useEffect(() => {
-    if (version !== "navegador") {
+    if (version !== "navegador" || baseParagraphs.length === 0) {
       setBrowserParagraphs(null);
       setBrowserError(false);
       return;
@@ -199,6 +200,46 @@ export function Reader({
   }, [version, baseParagraphs, novelId, chapterNumber, browserRetry]);
   const paragraphs =
     version === "navegador" && browserParagraphs ? browserParagraphs : baseParagraphs;
+
+  // Capítulo de imagens (manhwa/mangá): no modo navegador, lê as falas
+  // de cada página (OCR no aparelho), traduz e desenha por cima do balão.
+  const isImageChapter = paragraphsEmpty(images, originalText ?? "");
+  const [speechByImage, setSpeechByImage] = useState<Record<string, SpeechBlock[]>>({});
+  const [speechProgress, setSpeechProgress] = useState<{ done: number; total: number } | null>(null);
+  const [speechError, setSpeechError] = useState(false);
+  const [speechRetry, setSpeechRetry] = useState(0);
+  const [showSpeech, setShowSpeech] = useState(true);
+  useEffect(() => {
+    if (version !== "navegador" || !isImageChapter) return;
+    let cancelled = false;
+    setSpeechError(false);
+    setSpeechProgress({ done: 0, total: images.length });
+    (async () => {
+      let failures = 0;
+      for (let i = 0; i < images.length; i++) {
+        if (cancelled) return;
+        const img = images[i];
+        try {
+          const blocks = await translatePageSpeech(
+            img.image_url,
+            originalLanguage,
+            `${novelId}-${chapterNumber}-${img.id}`,
+          );
+          if (!cancelled) {
+            setSpeechByImage((prev) => ({ ...prev, [img.id]: blocks }));
+          }
+        } catch {
+          failures++;
+        }
+        if (!cancelled) setSpeechProgress({ done: i + 1, total: images.length });
+      }
+      if (!cancelled && failures === images.length) setSpeechError(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, isImageChapter, novelId, chapterNumber, speechRetry]);
   // No modo navegador, o título do capítulo também é traduzido.
   const [browserTitle, setBrowserTitle] = useState<string | null>(null);
   useEffect(() => {
@@ -523,23 +564,59 @@ export function Reader({
               className="mt-4 rounded-xl border px-4 py-3 text-sm"
               style={{ borderColor: theme.line, background: theme.bar }}
             >
-              <p>
-                Tradução pelo navegador:{" "}
-                {browserTranslating
-                  ? "traduzindo este capítulo para português…"
-                  : browserError
-                    ? "o tradutor não respondeu agora."
-                    : "este capítulo foi traduzido automaticamente pelo navegador. A tradução do Muse, quando aprovada, é mais fiel ao original."}
-              </p>
-              {browserError && !browserTranslating && (
-                <button
-                  type="button"
-                  onClick={() => setBrowserRetry((n) => n + 1)}
-                  className="mt-2 rounded-full px-4 py-2 text-sm font-semibold text-white"
-                  style={{ background: accent }}
-                >
-                  Tentar traduzir de novo
-                </button>
+              {isImageChapter ? (
+                <>
+                  <p>
+                    Tradução pelo navegador:{" "}
+                    {speechError
+                      ? "não consegui ler as falas das páginas agora."
+                      : speechProgress && speechProgress.done < speechProgress.total
+                        ? `lendo e traduzindo as falas das páginas… (${speechProgress.done} de ${speechProgress.total})`
+                        : "as falas foram traduzidas pelo seu navegador e escritas por cima dos balões."}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {speechError ? (
+                      <button
+                        type="button"
+                        onClick={() => setSpeechRetry((n) => n + 1)}
+                        className="rounded-full px-4 py-2 text-sm font-semibold text-white"
+                        style={{ background: accent }}
+                      >
+                        Tentar traduzir de novo
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowSpeech((v) => !v)}
+                        className="rounded-full px-4 py-2 text-sm font-semibold text-white"
+                        style={{ background: accent }}
+                      >
+                        {showSpeech ? "Esconder tradução das falas" : "Mostrar tradução das falas"}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Tradução pelo navegador:{" "}
+                    {browserTranslating
+                      ? "traduzindo este capítulo para português…"
+                      : browserError
+                        ? "o tradutor não respondeu agora."
+                        : "este capítulo foi traduzido automaticamente pelo navegador. A tradução do Muse, quando aprovada, é mais fiel ao original."}
+                  </p>
+                  {browserError && !browserTranslating && (
+                    <button
+                      type="button"
+                      onClick={() => setBrowserRetry((n) => n + 1)}
+                      className="mt-2 rounded-full px-4 py-2 text-sm font-semibold text-white"
+                      style={{ background: accent }}
+                    >
+                      Tentar traduzir de novo
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -561,18 +638,47 @@ export function Reader({
           >
             {paragraphs.length === 0 &&
               images.map((img) => (
-                <img
+                <div
                   key={img.id}
-                  src={img.image_url}
-                  alt="Página do capítulo"
-                  loading="lazy"
-                  className="w-full"
-                  style={{ marginBottom: settings.pageGap }}
-                />
+                  className="relative w-full"
+                  style={{ marginBottom: settings.pageGap, containerType: "inline-size" }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={img.image_url}
+                    alt="Página do capítulo"
+                    loading="lazy"
+                    className="block w-full"
+                  />
+                  {version === "navegador" &&
+                    showSpeech &&
+                    (speechByImage[img.id] ?? []).map((block, bi) => (
+                      <div
+                        key={bi}
+                        className="absolute flex items-center justify-center overflow-hidden text-center font-sans font-semibold"
+                        style={{
+                          left: `${Math.max(0, block.left - 1)}%`,
+                          top: `${Math.max(0, block.top - 0.4)}%`,
+                          width: `${Math.min(100, block.width + 2)}%`,
+                          height: `${block.height + 0.8}%`,
+                          background: "#ffffff",
+                          color: "#14141c",
+                          borderRadius: 6,
+                          padding: "0.4cqw 0.8cqw",
+                          fontSize: `${Math.min(4.2, Math.max(1.5, block.width / 7))}cqw`,
+                          lineHeight: 1.15,
+                        }}
+                      >
+                        {block.translated}
+                      </div>
+                    ))}
+                </div>
               ))}
             {paragraphs.map((paragraph, i) => (
               <div key={i}>
-                <p className="mb-5 whitespace-pre-line">{paragraph}</p>
+                {paragraph ? (
+                  <p className="mb-5 whitespace-pre-line">{paragraph}</p>
+                ) : null}
                 {(imagesByParagraph.get(i) ?? []).map((img) => (
                   <figure key={img.id} className="my-6">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

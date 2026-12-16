@@ -87,13 +87,38 @@ async function translateViaMyMemory(
   return out.join(" ");
 }
 
+/** Traduz um texto avulso (ex.: uma fala lida da página do manhwa). */
+export async function translateText(
+  text: string,
+  sourceLanguage: string | null,
+): Promise<string> {
+  const sl = sourceLanguage && sourceLanguage !== "pt" ? sourceLanguage : "auto";
+  if (sl !== "auto") {
+    const browserTranslator = await createBrowserTranslator(sl);
+    if (browserTranslator) {
+      try {
+        return await browserTranslator.translate(text);
+      } catch {
+        /* tenta o próximo */
+      }
+    }
+  }
+  try {
+    return await translateViaGoogle(text, sl);
+  } catch {
+    /* tenta o próximo */
+  }
+  if (sl !== "auto") return translateViaMyMemory(text, sl);
+  throw new Error("all translators failed");
+}
+
 export async function translateParagraphs(
   paragraphs: string[],
   sourceLanguage: string | null,
   cacheKey: string,
   onProgress: (translated: string[]) => void,
 ): Promise<string[]> {
-  const cacheId = `tkn-bt-${cacheKey}`;
+  const cacheId = `tkn-bt2-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) {
@@ -137,8 +162,12 @@ export async function translateParagraphs(
     while (nextIndex < paragraphs.length) {
       const i = nextIndex++;
       const original = paragraphs[i];
-      // Pula códigos/marcas d'água (sequências longas sem espaços).
-      if (/^\S{40,}$/.test(original)) continue;
+      // Códigos/marcas d'água (sequências longas sem espaços) não são
+      // texto da história: some no modo traduzido (o Original mantém).
+      if (/^\S{40,}$/.test(original.trim())) {
+        result[i] = "";
+        continue;
+      }
       try {
         const translated = await translateOne(original);
         if (translated && translated.trim() !== original.trim()) {
