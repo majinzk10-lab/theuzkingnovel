@@ -14,6 +14,9 @@ export interface SpeechBlock {
   top: number;
   width: number;
   height: number;
+  /** Linhas da fala original e proporção altura/largura da página. */
+  lines: number;
+  aspect: number;
 }
 
 interface TesseractWord {
@@ -91,6 +94,7 @@ interface RawBlock {
   y0: number;
   x1: number;
   y1: number;
+  lines: number;
 }
 
 /** Agrupa linhas do mesmo balão: só junta linhas coladas e alinhadas. */
@@ -116,6 +120,7 @@ function groupLines(
     });
     if (target) {
       target.text += ` ${line.text}`;
+      target.lines += 1;
       target.x0 = Math.min(target.x0, line.bbox.x0);
       target.y0 = Math.min(target.y0, line.bbox.y0);
       target.x1 = Math.max(target.x1, line.bbox.x1);
@@ -127,6 +132,7 @@ function groupLines(
         y0: line.bbox.y0,
         x1: line.bbox.x1,
         y1: line.bbox.y1,
+        lines: 1,
       });
     }
   }
@@ -167,7 +173,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v7-${cacheKey}`;
+  const cacheId = `tkn-speech-v8-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];
@@ -205,24 +211,6 @@ export async function translatePageSpeech(
       Math.max(1, line.words.length),
   });
 
-  // Parágrafos do OCR costumam ser os balões; se não vierem, usa linhas.
-  const paragraphBlocks: RawBlock[] = [];
-  for (const block of result.data.blocks ?? []) {
-    for (const paragraph of block.paragraphs) {
-      const lines = paragraph.lines.map(lineInfo).filter((l) => l.text.length >= 2);
-      if (lines.length === 0) continue;
-      const text = cleanText(lines.map((l) => l.text).join(" "));
-      if (!looksLikeText(text)) continue;
-      paragraphBlocks.push({
-        text,
-        x0: Math.min(...lines.map((l) => l.bbox.x0)),
-        y0: Math.min(...lines.map((l) => l.bbox.y0)),
-        x1: Math.max(...lines.map((l) => l.bbox.x1)),
-        y1: Math.max(...lines.map((l) => l.bbox.y1)),
-      });
-    }
-  }
-
   const rawLines = (result.data.lines ?? [])
     .map(lineInfo)
     .filter(
@@ -230,25 +218,17 @@ export async function translatePageSpeech(
         line.text.length >= 3 && line.confidence > 50 && looksLikeText(line.text),
     );
 
-  // Junta parágrafos e linhas agrupadas, sem duplicar balões sobrepostos.
-  const merged: RawBlock[] = [...paragraphBlocks];
-  for (const candidate of groupLines(rawLines)) {
-    const overlaps = merged.some((b) => {
-      const ox = Math.min(candidate.x1, b.x1) - Math.max(candidate.x0, b.x0);
-      const oy = Math.min(candidate.y1, b.y1) - Math.max(candidate.y0, b.y0);
-      return ox > 0 && oy > 0;
-    });
-    if (!overlaps) merged.push(candidate);
-  }
-  let blocks = merged.filter(
-    (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.9,
+  let blocks = groupLines(rawLines).filter(
+    (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.65,
   );
   if (blocks.length === 0) {
     // Última tentativa com filtros mais leves.
     const relaxed = (result.data.lines ?? [])
       .map(lineInfo)
       .filter((l) => l.text.length >= 2 && looksLikeText(l.text));
-    blocks = groupLines(relaxed).filter((b) => looksLikeText(b.text));
+    blocks = groupLines(relaxed).filter(
+      (b) => looksLikeText(b.text) && b.x1 - b.x0 < size.width * 0.65,
+    );
   }
   if (blocks.length === 0) throw new Error("no speech found");
   const translated: SpeechBlock[] = [];
@@ -267,6 +247,8 @@ export async function translatePageSpeech(
       top: (block.y0 / size.height) * 100,
       width: ((block.x1 - block.x0) / size.width) * 100,
       height: ((block.y1 - block.y0) / size.height) * 100,
+      lines: block.lines,
+      aspect: size.height / size.width,
     });
   }
 

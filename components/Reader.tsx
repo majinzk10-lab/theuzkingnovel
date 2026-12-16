@@ -42,54 +42,53 @@ function paragraphsEmpty(images: ChapterImage[], text: string) {
 }
 
 /**
- * Balão traduzido desenhado por cima do balão original: forma oval
- * branca cobrindo a fala antiga, com a tradução centralizada e a
- * fonte ajustada para caber certinha dentro do balão.
+ * Substitui a fala no lugar: apaga só o texto original (retângulo
+ * branco justo sobre as letras) e escreve a tradução no mesmo lugar,
+ * com tamanho de letra parecido com o original.
  */
 function SpeechBalloon({ block }: { block: SpeechBlock }) {
   const textRef = useRef<HTMLSpanElement>(null);
-  const [fontSize, setFontSize] = useState(() =>
-    Math.min(4.2, Math.max(1.4, block.width / 6.5)),
-  );
+  const lineHeightCqw = (block.height * block.aspect) / Math.max(1, block.lines);
+  const initialSize = Math.max(1.1, lineHeightCqw * 0.72);
+  const [fontSize, setFontSize] = useState(initialSize);
   useEffect(() => {
     const el = textRef.current;
     if (!el) return;
-    let size = Math.min(4.2, Math.max(1.4, block.width / 6.5));
+    let size = initialSize;
     el.style.fontSize = `${size}cqw`;
     let guard = 0;
     while (
       (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) &&
-      size > 0.8 &&
-      guard < 40
+      size > 0.7 &&
+      guard < 60
     ) {
-      size -= 0.1;
+      size -= 0.08;
       el.style.fontSize = `${size}cqw`;
       guard++;
     }
     setFontSize(size);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [block]);
-  const width = Math.min(100, block.width * 1.18 + 1);
-  const height = block.height * 1.35 + 0.4;
-  const left = Math.max(0, Math.min(100 - width, block.left + block.width / 2 - width / 2));
-  const top = Math.max(0, block.top + block.height / 2 - height / 2);
+  const padX = block.width * 0.06 + 0.4;
+  const padY = block.height * 0.12 + 0.15;
   return (
     <div
       className="absolute flex items-center justify-center text-center font-sans font-semibold"
       style={{
-        left: `${left}%`,
-        top: `${top}%`,
-        width: `${width}%`,
-        height: `${height}%`,
+        left: `${Math.max(0, block.left - padX)}%`,
+        top: `${Math.max(0, block.top - padY)}%`,
+        width: `${Math.min(100, block.width + padX * 2)}%`,
+        height: `${block.height + padY * 2}%`,
         background: "#ffffff",
         color: "#14141c",
-        borderRadius: "50%",
-        padding: "4% 10%",
+        borderRadius: 4,
+        padding: "0.2cqw 0.6cqw",
       }}
     >
       <span
         ref={textRef}
         className="block max-h-full overflow-hidden"
-        style={{ fontSize: `${fontSize}cqw`, lineHeight: 1.15, textWrap: "balance" }}
+        style={{ fontSize: `${fontSize}cqw`, lineHeight: 1.12, textWrap: "balance" }}
       >
         {block.translated}
       </span>
