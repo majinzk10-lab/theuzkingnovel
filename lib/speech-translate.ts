@@ -167,7 +167,7 @@ export async function translatePageSpeech(
   sourceLanguage: string | null,
   cacheKey: string,
 ): Promise<SpeechBlock[]> {
-  const cacheId = `tkn-speech-v6-${cacheKey}`;
+  const cacheId = `tkn-speech-v7-${cacheKey}`;
   try {
     const cached = sessionStorage.getItem(cacheId);
     if (cached) return JSON.parse(cached) as SpeechBlock[];

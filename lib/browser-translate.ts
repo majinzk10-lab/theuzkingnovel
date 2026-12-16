@@ -119,34 +119,21 @@ async function translateViaGeminiNano(text: string): Promise<string> {
   }
 }
 
-/** Traduz um texto avulso (ex.: uma fala lida da página do manhwa). */
+/**
+ * Traduz um texto avulso (ex.: uma fala lida da página do manhwa).
+ * Nas falas, quem traduz é só o Google Tradutor (pedido do Matheus).
+ */
 export async function translateText(
   text: string,
   sourceLanguage: string | null,
 ): Promise<string> {
   const sl = sourceLanguage && sourceLanguage !== "pt" ? sourceLanguage : "auto";
-  if (sl !== "auto") {
-    const browserTranslator = await createBrowserTranslator(sl);
-    if (browserTranslator) {
-      try {
-        return await browserTranslator.translate(text);
-      } catch {
-        /* tenta o próximo */
-      }
-    }
-  }
-  try {
-    return await translateViaGeminiNano(text);
-  } catch {
-    /* tenta o próximo */
-  }
   try {
     return await translateViaGoogle(text, sl);
   } catch {
-    /* tenta o próximo */
+    // Uma segunda tentativa, caso o serviço tenha oscilado.
+    return translateViaGoogle(text, sl);
   }
-  if (sl !== "auto") return translateViaMyMemory(text, sl);
-  throw new Error("all translators failed");
 }
 
 export async function translateParagraphs(
