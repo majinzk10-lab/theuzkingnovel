@@ -49,6 +49,7 @@ export function NovelActions({
   } | null>(null);
   const [generatingImages, setGeneratingImages] = useState(false);
   const [imgStatus, setImgStatus] = useState("");
+  const [confirmClearImages, setConfirmClearImages] = useState(false);
   const stopImagesRef = useRef(false);
   const [characters, setCharacters] = useState<
     { id: string; name: string; appearance: string }[]
@@ -515,12 +516,14 @@ export function NovelActions({
             <button
               type="button"
               onClick={() => {
-                if (
-                  !window.confirm(
-                    "Apagar TODAS as imagens das cenas desta obra? Os capítulos ficam só com o texto. As aparências salvas dos personagens são mantidas.",
-                  )
-                )
+                if (!confirmClearImages) {
+                  setConfirmClearImages(true);
+                  setImgStatus(
+                    "Apagar TODAS as imagens das cenas desta obra? Os capítulos ficam só com o texto. As aparências salvas dos personagens são mantidas. Aperte o botão de novo para confirmar.",
+                  );
                   return;
+                }
+                setConfirmClearImages(false);
                 void (async () => {
                   const supabase = getBrowserSupabase();
                   if (!supabase) return;
@@ -549,8 +552,22 @@ export function NovelActions({
               }}
               className="btn-ghost mt-1 text-sm text-red-300"
             >
-              Apagar imagens das cenas desta obra
+              {confirmClearImages
+                ? "Confirmar: apagar todas as imagens"
+                : "Apagar imagens das cenas desta obra"}
             </button>
+            {confirmClearImages && (
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClearImages(false);
+                  setImgStatus("");
+                }}
+                className="btn-ghost mt-1 text-sm"
+              >
+                Cancelar
+              </button>
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <input
                 type="number"
