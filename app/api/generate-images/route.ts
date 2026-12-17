@@ -93,7 +93,7 @@ const NO_SCENES_MARKER = -1;
  * capítulos voltam para a fila.
  */
 const NO_SCENES_ATTEMPTS = 3;
-const NO_SCENES_CUTOFF = "2026-12-17T18:00:00.000Z";
+const NO_SCENES_CUTOFF = "2026-12-17T19:00:00.000Z";
 
 function markerCountsAsDone(row: {
   horde_id?: string;
@@ -491,13 +491,13 @@ export async function POST(req: Request) {
     }
     const { data: row } = await supabase
       .from("chapters")
-      .select("translated_text, content")
+      .select("translated_text, original_text")
       .eq("id", debugTarget.id)
       .maybeSingle();
     const text =
       debugTarget.is_translated && row?.translated_text
         ? (row.translated_text as string)
-        : ((row?.content as string) ?? "");
+        : ((row?.original_text as string) ?? "");
     const paragraphs = text.split(/\n{2,}/).filter((p) => p.trim());
     let debugScenes: { paragraphIndex: number; prompt: string; characters: string[] }[] = [];
     let debugError = "";
@@ -559,13 +559,13 @@ export async function POST(req: Request) {
   for (const candidate of candidates.slice(0, 6)) {
     const { data: row } = await supabase
       .from("chapters")
-      .select("translated_text, content")
+      .select("translated_text, original_text")
       .eq("id", candidate.id)
       .maybeSingle();
     const text =
       candidate.is_translated && row?.translated_text
         ? (row.translated_text as string)
-        : ((row?.content as string) ?? "");
+        : ((row?.original_text as string) ?? "");
     const paragraphs = text.split(/\n{2,}/).filter((p) => p.trim());
     if (paragraphs.length < MIN_PARAGRAPHS) {
       await markNoScenes(candidate.id, true);
