@@ -211,18 +211,36 @@ export function extractScenes(
 }
 
 /** Cenas importantes + aparências salvas para a IA de imagens gratuita. */
-export function extractImportantScenes(
+export async function extractImportantScenes(
   apiKey: string,
   translatedText: string,
   knownCharacters: { name: string; appearance: string }[] = [],
   maxScenes = 2,
 ) {
-  return extractImportantScenesWith(
-    chatFn(apiKey, FALLBACK_TRANSLATION_MODEL),
-    translatedText,
-    knownCharacters,
-    maxScenes,
-  );
+  // Lightning primeiro (rápido); se ele recusar, responder fora do
+  // formato ou não achar cenas, o Ultra tenta o mesmo capítulo.
+  let firstError: unknown = null;
+  try {
+    const result = await extractImportantScenesWith(
+      chatFn(apiKey, FALLBACK_TRANSLATION_MODEL),
+      translatedText,
+      knownCharacters,
+      maxScenes,
+    );
+    if (result.scenes.length > 0) return result;
+  } catch (err) {
+    firstError = err;
+  }
+  try {
+    return await extractImportantScenesWith(
+      chatFn(apiKey, TRANSLATION_MODEL),
+      translatedText,
+      knownCharacters,
+      maxScenes,
+    );
+  } catch (err) {
+    throw firstError instanceof Error ? firstError : err;
+  }
 }
 
 /**

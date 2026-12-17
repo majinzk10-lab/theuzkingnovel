@@ -76,6 +76,8 @@ async function authorize(req: Request, novelId: string) {
 interface Progress {
   total: number;
   withImages: number;
+  /** Capítulos sem cenas ilustráveis (avisos, índices etc.). */
+  skipped: number;
   pending: number;
   nextChapter: number | null;
 }
@@ -86,9 +88,24 @@ const NO_SCENES_MARKER = -1;
  * Um capítulo só conta como "sem cenas" depois de 3 tentativas de
  * escolha de cenas vazias: uma resposta vazia isolada da IA não
  * pode aposentar um capítulo de história (foi o que deixou o
- * capítulo 5 sem imagens em 17/12/2026).
+ * capítulo 5 sem imagens em 17/12/2026). Marcadores gravados
+ * antes da correção da extração (17/12/2026) não contam: aqueles
+ * capítulos voltam para a fila.
  */
 const NO_SCENES_ATTEMPTS = 3;
+const NO_SCENES_CUTOFF = "2026-12-17T18:00:00.000Z";
+
+function markerCountsAsDone(row: {
+  horde_id?: string;
+  attempts?: number;
+  created_at?: string;
+}): boolean {
+  if (row.horde_id === "sem-cenas-definitivo") return true;
+  return (
+    (row.attempts ?? 0) >= NO_SCENES_ATTEMPTS &&
+    String(row.created_at ?? "") >= NO_SCENES_CUTOFF
+  );
+}
 
 async function listChapters(supabase: Supabase, novelId: string) {
   const chapters: { id: string; number: number; is_translated: boolean }[] = [];
@@ -123,19 +140,22 @@ async function computeProgress(supabase: Supabase, novelId: string): Promise<Pro
   }
   const { data: markers } = await supabase
     .from("image_jobs")
-    .select("chapter_id, attempts")
+    .select("chapter_id, attempts, horde_id, created_at")
     .eq("novel_id", novelId)
     .eq("paragraph_index", NO_SCENES_MARKER);
   for (const row of markers ?? []) {
-    if (((row.attempts as number) ?? 0) >= NO_SCENES_ATTEMPTS) {
+    if (markerCountsAsDone(row)) {
       marked.add(row.chapter_id as string);
     }
   }
   let withImages = 0;
+  let skipped = 0;
   let nextChapter: number | null = null;
   for (const chapter of chapters) {
-    if ((counts.get(chapter.id) ?? 0) >= TARGET_IMAGES || marked.has(chapter.id)) {
+    if ((counts.get(chapter.id) ?? 0) >= TARGET_IMAGES) {
       withImages++;
+    } else if (marked.has(chapter.id)) {
+      skipped++;
     } else if (nextChapter === null) {
       nextChapter = chapter.number;
     }
@@ -143,7 +163,8 @@ async function computeProgress(supabase: Supabase, novelId: string): Promise<Pro
   return {
     total: chapters.length,
     withImages,
-    pending: chapters.length - withImages,
+    skipped,
+    pending: chapters.length - withImages - skipped,
     nextChapter,
   };
 }
@@ -316,13 +337,15 @@ export async function POST(req: Request) {
       .eq("novel_id", novel.id);
     const chapterIds = (novelChapters ?? []).map((c) => c.id as string);
     if (chapterIds.length > 0) {
-      const { data: oldImages } = await supabase
+      const { data: allNovelImages } = await supabase
         .from("chapter_images")
-        .select("id, image_url")
+        .select("id, image_url, model")
         .in("chapter_id", chapterIds)
-        .or("model.is.null,model.not.ilike.%AI Horde%")
-        .limit(50);
-      if (oldImages && oldImages.length > 0) {
+        .limit(1000);
+      const oldImages = (allNovelImages ?? [])
+        .filter((i) => !String(i.model ?? "").toLowerCase().includes("ai horde"))
+        .slice(0, 50);
+      if (oldImages.length > 0) {
         const paths = oldImages
           .map((i) => i.image_url as string)
           .filter((p) => !/^https?:\/\//.test(p));
@@ -355,13 +378,13 @@ export async function POST(req: Request) {
     .in("chapter_id", chapters.map((c) => c.id));
   const { data: allJobs } = await supabase
     .from("image_jobs")
-    .select("chapter_id, paragraph_index, attempts")
+    .select("chapter_id, paragraph_index, attempts, horde_id, created_at")
     .eq("novel_id", novel.id);
   const coveredByChapter = new Map<string, Set<number>>();
   const markedChapters = new Set<string>();
   for (const row of [...(allImages ?? []), ...(allJobs ?? [])]) {
     if ((row.paragraph_index as number) === NO_SCENES_MARKER) {
-      if (((row as { attempts?: number }).attempts ?? 0) >= NO_SCENES_ATTEMPTS) {
+      if (markerCountsAsDone(row as { horde_id?: string; attempts?: number; created_at?: string })) {
         markedChapters.add(row.chapter_id as string);
       }
       continue;
@@ -468,7 +491,7 @@ export async function POST(req: Request) {
         novel_id: novel.id,
         chapter_id: chapterId,
         paragraph_index: NO_SCENES_MARKER,
-        horde_id: "sem-cenas",
+        horde_id: definitive ? "sem-cenas-definitivo" : "sem-cenas",
         prompt: "",
         seed: null,
         attempts,
@@ -517,30 +540,28 @@ export async function POST(req: Request) {
       target = candidate;
       break;
     }
-    if (sceneError) break; // falha da IA: tenta de novo depois, sem marcar
+    if (sceneError) {
+      // Falha da IA neste capítulo: pula para o próximo candidato
+      // nesta rodada (sem marcar o capítulo como sem cenas).
+      continue;
+    }
     await markNoScenes(candidate.id);
   }
 
   if (!target) {
-    if (sceneError) {
-      return NextResponse.json(
-        {
-          error: `Não consegui escolher as cenas agora. Tente de novo em alguns minutos. (${sceneError.slice(0, 140)})`,
-          generated,
-          progress: progressBefore,
-        },
-        { status: 502 },
-      );
-    }
     const progress = await computeProgress(supabase, novel.id);
     const pendingJobs = await pendingJobCount(supabase, novel.id);
     return NextResponse.json({
       done: progress.pending === 0 && pendingJobs === 0,
+      chapterNumber: progress.nextChapter,
       generated,
       submitted: 0,
       pendingJobs,
       waitEstimateSeconds,
       progress,
+      ...(sceneError
+        ? { sceneError: `A IA de cenas falhou nesta rodada e vai tentar de novo. (${sceneError.slice(0, 120)})` }
+        : {}),
     });
   }
 

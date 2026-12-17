@@ -44,6 +44,7 @@ export function NovelActions({
   const [imgProgress, setImgProgress] = useState<{
     total: number;
     withImages: number;
+    skipped?: number;
     pending: number;
   } | null>(null);
   const [generatingImages, setGeneratingImages] = useState(false);
@@ -230,6 +231,8 @@ export function NovelActions({
     setGeneratingImages(true);
     setImgStatus("Escolhendo as cenas importantes…");
     try {
+      let lastProgressKey = "";
+      let stalledRounds = 0;
       for (;;) {
         if (stopImagesRef.current) {
           setImgStatus("Pausado. Aperte o botão de novo para continuar de onde parou.");
@@ -252,6 +255,19 @@ export function NovelActions({
           router.refresh();
           break;
         }
+        const progressKey = `${json.progress?.withImages ?? 0}|${json.pendingJobs ?? 0}|${json.submitted ?? 0}|${json.generated ?? 0}`;
+        if (progressKey === lastProgressKey) {
+          stalledRounds++;
+          if (stalledRounds >= 20) {
+            setImgStatus(
+              "A fila não avançou nas últimas rodadas. Aperte o botão de novo em alguns minutos para continuar.",
+            );
+            break;
+          }
+        } else {
+          stalledRounds = 0;
+          lastProgressKey = progressKey;
+        }
         if (json.pendingJobs > 0) {
           const waitMin = Math.max(1, Math.round((json.waitEstimateSeconds ?? 0) / 60));
           setImgStatus(
@@ -260,12 +276,15 @@ export function NovelActions({
           await new Promise((r) => setTimeout(r, 20_000));
         } else if (json.submitted > 0) {
           setImgStatus(
-            `Capítulo ${json.chapterNumber}: pedidos enviados à fila do gerador anime. Aguardando…`,
+            `Capítulo ${json.chapterNumber ?? "—"}: pedidos enviados à fila do gerador anime. Aguardando…`,
           );
           await new Promise((r) => setTimeout(r, 10_000));
+        } else if (json.sceneError) {
+          setImgStatus("A IA de cenas falhou nesta rodada e vai tentar de novo…");
+          await new Promise((r) => setTimeout(r, 15_000));
         } else {
           setImgStatus(
-            `Capítulo ${json.chapterNumber}: ${json.generated} imagem(ns) pronta(s). Continuando…`,
+            `${json.generated ?? 0} imagem(ns) pronta(s) nesta rodada. Continuando…`,
           );
         }
       }
@@ -452,8 +471,13 @@ export function NovelActions({
         {canManage && !isImageWork && totalChapters > 0 && imgProgress && (imgProgress.pending > 0 || characters.length > 0) && (
           <div className="mt-3">
             <p className="text-sm text-dim">
-              Imagens das cenas: {imgProgress.withImages} de {imgProgress.total}{" "}
-              capítulo(s) com imagens (traduzidos e originais).
+              Imagens das cenas: {imgProgress.withImages} de{" "}
+              {imgProgress.total - (imgProgress.skipped ?? 0)} capítulo(s) com
+              imagens (traduzidos e originais)
+              {(imgProgress.skipped ?? 0) > 0
+                ? ` — ${imgProgress.skipped} capítulo(s) sem cenas para ilustrar`
+                : ""}
+              .
             </p>
             {imgProgress.pending === 0 ? null : !generatingImages ? (
               <button

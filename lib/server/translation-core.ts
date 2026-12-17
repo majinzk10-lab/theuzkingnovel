@@ -333,9 +333,15 @@ export async function extractImportantScenesWith(
     .map((p, i) => `[${i}] ${p.slice(0, 400)}`)
     .join("\n\n")
     .slice(0, 14000);
-  const knownBlock = knownCharacters.length
+  // Só os personagens citados neste capítulo entram no pedido: a
+  // lista completa da obra cresce sem parar e estoura a resposta.
+  const lowerText = translatedText.toLowerCase();
+  const relevantKnown = knownCharacters
+    .filter((c) => lowerText.includes(c.name.toLowerCase()))
+    .slice(0, 12);
+  const knownBlock = relevantKnown.length
     ? "Personagens já conhecidos desta obra (REUTILIZE exatamente estas aparências, sem mudar cabelo, olhos nem corpo):\n" +
-      knownCharacters.map((c) => `- ${c.name}: ${c.appearance}`).join("\n") +
+      relevantKnown.map((c) => `- ${c.name}: ${c.appearance}`).join("\n") +
       "\n\n"
     : "";
   const out = await chat(
@@ -350,35 +356,42 @@ export async function extractImportantScenesWith(
           "Em characters, liste TODOS os personagens nomeados que aparecem nas cenas escolhidas, com aparência visual estável em inglês: cor e estilo do cabelo, cor dos olhos, tipo de corpo, idade aparente adulta quando adulto e roupa típica. " +
           "Personagem já conhecido: copie a aparência salva exatamente como está. Personagem novo: monte a aparência a partir das descrições do capítulo (se o capítulo não descrever algo, complete de forma coerente e simples). " +
           "REGRA OBRIGATÓRIA: cena romântica ou sexual só pode ser escolhida se todos os envolvidos forem claramente adultos; se houver menor ou idade ambígua, ignore essa cena e escolha um momento neutro (aparência, lugar ou ação). " +
-          "Nas cenas românticas, descreva os personagens como adultos (\"adult woman\", \"adult man\") e inclua roupa íntima ou nudez somente quando o texto descrever, entre adultos. " +
+          "Nas cenas românticas ou íntimas entre adultos, descreva os personagens como adultos (\"adult woman\", \"adult man\") e descreva a cena de forma sugestiva e não gráfica: roupa íntima, cenário, proximidade e emoção, sem detalhes sexuais explícitos — é uma ilustração de livro, não uma descrição erótica. " +
           "Se nenhum parágrafo servir, responda {\"scenes\":[],\"characters\":[]}.",
       },
       { role: "user", content: knownBlock + numbered },
     ],
     { maxTokens: 1536, temperature: 0.4 },
   );
+  let parsed: {
+    scenes?: SceneWithCharacters[];
+    characters?: CharacterAppearance[];
+  };
   try {
     const jsonText = out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1);
-    const parsed = JSON.parse(jsonText) as {
-      scenes?: SceneWithCharacters[];
-      characters?: CharacterAppearance[];
-    };
+    parsed = JSON.parse(jsonText) as typeof parsed;
+  } catch {
+    // Resposta fora do formato (recusa, texto livre, JSON cortado):
+    // é falha temporária da IA, não "capítulo sem cenas" — quem
+    // chama tenta de novo depois em vez de aposentar o capítulo.
+    throw new Error("A IA de cenas respondeu fora do formato esperado.");
+  }
+  {
     const scenes = (parsed.scenes ?? [])
-      .filter(
-        (s) =>
-          Number.isInteger(s.paragraphIndex) &&
-          s.paragraphIndex >= 0 &&
-          s.paragraphIndex < paragraphs.length &&
-          typeof s.prompt === "string" &&
-          s.prompt.length > 10,
-      )
-      .map((s) => ({
-        paragraphIndex: s.paragraphIndex,
-        prompt: s.prompt,
-        characters: Array.isArray(s.characters)
-          ? s.characters.filter((n) => typeof n === "string" && n.trim()).slice(0, 4)
-          : [],
-      }))
+      .filter((s) => typeof s.prompt === "string" && s.prompt.length > 10)
+      .map((s) => {
+        const raw = Number(s.paragraphIndex);
+        const paragraphIndex = Number.isFinite(raw)
+          ? Math.min(Math.max(0, Math.trunc(raw)), Math.max(0, paragraphs.length - 1))
+          : 0;
+        return {
+          paragraphIndex,
+          prompt: s.prompt,
+          characters: Array.isArray(s.characters)
+            ? s.characters.filter((n) => typeof n === "string" && n.trim()).slice(0, 4)
+            : [],
+        };
+      })
       .slice(0, maxScenes);
     const characters = (parsed.characters ?? [])
       .filter(
@@ -391,8 +404,6 @@ export async function extractImportantScenesWith(
       .map((c) => ({ name: c.name.trim(), appearance: c.appearance.trim() }))
       .slice(0, 12);
     return { scenes, characters };
-  } catch {
-    return { scenes: [], characters: [] };
   }
 }
 
