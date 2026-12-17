@@ -469,18 +469,20 @@ export function NovelActions({
             </p>
           )
         )}
-        {canManage && !isImageWork && totalChapters > 0 && imgProgress && (imgProgress.pending > 0 || characters.length > 0) && (
+        {canManage && !isImageWork && totalChapters > 0 && (
           <div className="mt-3">
             <p className="text-sm text-dim">
-              Imagens das cenas: {imgProgress.withImages} de{" "}
-              {imgProgress.total - (imgProgress.skipped ?? 0)} capítulo(s) com
-              imagens (traduzidos e originais)
-              {(imgProgress.skipped ?? 0) > 0
-                ? ` — ${imgProgress.skipped} capítulo(s) sem cenas para ilustrar`
-                : ""}
-              .
+              {imgProgress
+                ? `Imagens das cenas: ${imgProgress.withImages} de ${
+                    imgProgress.total - (imgProgress.skipped ?? 0)
+                  } capítulo(s) com imagens (traduzidos e originais)${
+                    (imgProgress.skipped ?? 0) > 0
+                      ? ` — ${imgProgress.skipped} capítulo(s) sem cenas para ilustrar`
+                      : ""
+                  }.`
+                : "Imagens das cenas: aperte o botão para gerar as imagens anime das cenas importantes de cada capítulo."}
             </p>
-            {imgProgress.pending === 0 ? null : !generatingImages ? (
+            {imgProgress && imgProgress.pending === 0 ? null : !generatingImages ? (
               <button
                 type="button"
                 onClick={generateSceneImages}
