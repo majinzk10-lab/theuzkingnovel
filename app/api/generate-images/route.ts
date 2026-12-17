@@ -34,7 +34,8 @@ import {
 export const maxDuration = 300;
 
 const TARGET_IMAGES = 2;
-const MIN_PARAGRAPHS = 8;
+/** Capítulos com menos parágrafos que isto são avisos/índices, sem cena ilustrável. */
+const MIN_PARAGRAPHS = 3;
 /** Quantos pedidos da fila conferir por chamada. */
 const MAX_JOB_CHECKS = 12;
 /** Tentativas por imagem antes de desistir nesta rodada. */
@@ -93,18 +94,16 @@ const NO_SCENES_MARKER = -1;
  * capítulos voltam para a fila.
  */
 const NO_SCENES_ATTEMPTS = 3;
-const NO_SCENES_CUTOFF = "2026-12-17T19:00:00.000Z";
+const NO_SCENES_CUTOFF = "2026-12-17T18:55:00.000Z";
 
 function markerCountsAsDone(row: {
   horde_id?: string;
   attempts?: number;
   created_at?: string;
 }): boolean {
+  if (String(row.created_at ?? "") < NO_SCENES_CUTOFF) return false;
   if (row.horde_id === "sem-cenas-definitivo") return true;
-  return (
-    (row.attempts ?? 0) >= NO_SCENES_ATTEMPTS &&
-    String(row.created_at ?? "") >= NO_SCENES_CUTOFF
-  );
+  return (row.attempts ?? 0) >= NO_SCENES_ATTEMPTS;
 }
 
 async function listChapters(supabase: Supabase, novelId: string) {
@@ -589,6 +588,15 @@ export async function POST(req: Request) {
       }
     }
     if (scenes.length > 0) {
+      const coveredHere = coveredByChapter.get(candidate.id) ?? new Set<number>();
+      const hasNewScene = scenes.some((s) => !coveredHere.has(s.paragraphIndex));
+      if (!hasNewScene) {
+        // A IA só achou cenas que já têm imagem/pedido: capítulo
+        // completo com o que tem (ex.: capítulo curto com 1 cena).
+        await markNoScenes(candidate.id, true);
+        scenes = [];
+        continue;
+      }
       target = candidate;
       break;
     }
