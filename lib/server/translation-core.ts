@@ -286,6 +286,129 @@ export async function extractScenesWith(
   }
 }
 
+export interface CharacterAppearance {
+  name: string;
+  /** Descrição visual estável em inglês (cabelo, olhos, corpo, roupa típica). */
+  appearance: string;
+}
+
+export interface SceneWithCharacters extends ScenePrompt {
+  /** Nomes dos personagens que aparecem na cena. */
+  characters: string[];
+}
+
+/**
+ * Escolhe as cenas IMPORTANTES do capítulo para ilustrar (pedido de
+ * Matheus em 17/12/2026: "gera qualquer cena que aparecer e só as
+ * importantes por capítulo", 2 por capítulo, estilo do print dele:
+ * anime colorido vibrante, traço limpo, sombreamento detalhado).
+ * Cenas românticas/adultas só entre adultos; cena com menor ou idade
+ * ambígua nunca é escolhida para romance — troca por cena neutra.
+ *
+ * Também devolve a aparência dos personagens das cenas: a do texto
+ * para personagens novos e a MESMA descrição salva para os já
+ * conhecidos (pedido dele: "salva a aparência dos personagens, pra
+ * não gerar personagens aleatórios").
+ */
+export async function extractImportantScenesWith(
+  chat: ChatFn,
+  translatedText: string,
+  knownCharacters: CharacterAppearance[] = [],
+  maxScenes = 2,
+): Promise<{ scenes: SceneWithCharacters[]; characters: CharacterAppearance[] }> {
+  const paragraphs = translatedText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const numbered = paragraphs
+    .map((p, i) => `[${i}] ${p.slice(0, 400)}`)
+    .join("\n\n")
+    .slice(0, 14000);
+  const knownBlock = knownCharacters.length
+    ? "Personagens já conhecidos desta obra (REUTILIZE exatamente estas aparências, sem mudar cabelo, olhos nem corpo):\n" +
+      knownCharacters.map((c) => `- ${c.name}: ${c.appearance}`).join("\n") +
+      "\n\n"
+    : "";
+  const out = await chat(
+    [
+      {
+        role: "system",
+        content:
+          "Você escolhe as cenas mais importantes de um capítulo de novel para ilustrar e registra a aparência dos personagens. " +
+          `Escolha até ${maxScenes} momentos visuais importantes: primeira aparição ou descrição de aparência/roupa de personagem, lugar marcante, clímax de ação/luta, momento romântico ou íntimo entre adultos, ou virada emocional. ` +
+          'Responda SOMENTE com JSON válido neste formato: {"scenes":[{"paragraphIndex":0,"prompt":"english image prompt","characters":["Nome"]}],"characters":[{"name":"Nome","appearance":"stable english visual description"}]}. ' +
+          "O prompt de cada cena deve ser em inglês e fiel ao texto: cenário, ação e clima da cena (a aparência detalhada vai no campo characters, não precisa repetir tudo no prompt). " +
+          "Em characters, liste TODOS os personagens nomeados que aparecem nas cenas escolhidas, com aparência visual estável em inglês: cor e estilo do cabelo, cor dos olhos, tipo de corpo, idade aparente adulta quando adulto e roupa típica. " +
+          "Personagem já conhecido: copie a aparência salva exatamente como está. Personagem novo: monte a aparência a partir das descrições do capítulo (se o capítulo não descrever algo, complete de forma coerente e simples). " +
+          "REGRA OBRIGATÓRIA: cena romântica ou sexual só pode ser escolhida se todos os envolvidos forem claramente adultos; se houver menor ou idade ambígua, ignore essa cena e escolha um momento neutro (aparência, lugar ou ação). " +
+          "Nas cenas românticas, descreva os personagens como adultos (\"adult woman\", \"adult man\") e inclua roupa íntima ou nudez somente quando o texto descrever, entre adultos. " +
+          "Se nenhum parágrafo servir, responda {\"scenes\":[],\"characters\":[]}.",
+      },
+      { role: "user", content: knownBlock + numbered },
+    ],
+    { maxTokens: 1536, temperature: 0.4 },
+  );
+  try {
+    const jsonText = out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1);
+    const parsed = JSON.parse(jsonText) as {
+      scenes?: SceneWithCharacters[];
+      characters?: CharacterAppearance[];
+    };
+    const scenes = (parsed.scenes ?? [])
+      .filter(
+        (s) =>
+          Number.isInteger(s.paragraphIndex) &&
+          s.paragraphIndex >= 0 &&
+          s.paragraphIndex < paragraphs.length &&
+          typeof s.prompt === "string" &&
+          s.prompt.length > 10,
+      )
+      .map((s) => ({
+        paragraphIndex: s.paragraphIndex,
+        prompt: s.prompt,
+        characters: Array.isArray(s.characters)
+          ? s.characters.filter((n) => typeof n === "string" && n.trim()).slice(0, 4)
+          : [],
+      }))
+      .slice(0, maxScenes);
+    const characters = (parsed.characters ?? [])
+      .filter(
+        (c) =>
+          typeof c.name === "string" &&
+          c.name.trim() &&
+          typeof c.appearance === "string" &&
+          c.appearance.trim().length > 10,
+      )
+      .map((c) => ({ name: c.name.trim(), appearance: c.appearance.trim() }))
+      .slice(0, 12);
+    return { scenes, characters };
+  } catch {
+    return { scenes: [], characters: [] };
+  }
+}
+
+/** Chave estável do nome do personagem (sem acento/caixa) para deduplicar. */
+export function characterNameKey(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Seed fixa por personagem principal: ajuda a manter o mesmo visual. */
+export function characterSeed(novelId: string, characterName: string): number {
+  const text = `${novelId}:${characterNameKey(characterName)}`;
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = (hash * 31 + text.charCodeAt(i)) % 1_000_000;
+  }
+  return hash;
+}
+
+/** Estilo das imagens de cena pedido por Matheus (print de 17/12/2026). */
+export function importantScenePrompt(prompt: string): string {
+  return `${prompt}. Vibrant anime illustration, semi-realistic anime style, clean lineart, detailed glossy shading with soft gradients, expressive detailed eyes, vivid colors, light novel insert art quality, full scene composition, no text, no speech bubbles, no watermark.`;
+}
+
 export function coverPrompt(title: string, synopsis?: string | null): string {
   return [
     `Book cover illustration, Semi-Realistic Digital Anime Art, dramatic lighting,`,

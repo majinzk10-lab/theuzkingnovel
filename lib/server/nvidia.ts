@@ -1,4 +1,5 @@
 import {
+  extractImportantScenesWith,
   extractScenesWith,
   repairNonPortugueseParagraphsWith,
   translateChapterWith,
@@ -205,6 +206,21 @@ export function extractScenes(
   return extractScenesWith(
     chatFn(apiKey, FALLBACK_TRANSLATION_MODEL),
     translatedText,
+    maxScenes,
+  );
+}
+
+/** Cenas importantes + aparências salvas para a IA de imagens gratuita. */
+export function extractImportantScenes(
+  apiKey: string,
+  translatedText: string,
+  knownCharacters: { name: string; appearance: string }[] = [],
+  maxScenes = 2,
+) {
+  return extractImportantScenesWith(
+    chatFn(apiKey, FALLBACK_TRANSLATION_MODEL),
+    translatedText,
+    knownCharacters,
     maxScenes,
   );
 }

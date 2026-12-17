@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { BookOpen, Heart, Languages, Star } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, Heart, ImagePlus, Languages, Star } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
 
@@ -41,6 +41,19 @@ export function NovelActions({
   const [rating, setRating] = useState(0);
   const [importing, setImporting] = useState(false);
   const [continueChapter, setContinueChapter] = useState<number | null>(null);
+  const [imgProgress, setImgProgress] = useState<{
+    translated: number;
+    withImages: number;
+    pending: number;
+  } | null>(null);
+  const [generatingImages, setGeneratingImages] = useState(false);
+  const [imgStatus, setImgStatus] = useState("");
+  const stopImagesRef = useRef(false);
+  const [characters, setCharacters] = useState<
+    { id: string; name: string; appearance: string }[]
+  >([]);
+  const [editingCharacter, setEditingCharacter] = useState<string | null>(null);
+  const [characterDraft, setCharacterDraft] = useState("");
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
@@ -157,6 +170,105 @@ export function NovelActions({
     }
   }
 
+  const canManage = Boolean(userId && (ownerId === userId || isAdminUser));
+
+  useEffect(() => {
+    if (!canManage || isImageWork || translatedCount === 0) return;
+    (async () => {
+      const supabase = getBrowserSupabase();
+      const { data: session } = (await supabase?.auth.getSession()) ?? { data: null };
+      if (!session?.session) return;
+      const res = await fetch(`/api/generate-images?novelId=${novelId}`, {
+        headers: { Authorization: `Bearer ${session.session.access_token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.progress) setImgProgress(json.progress);
+      const charsRes = await fetch(`/api/generate-images/characters?novelId=${novelId}`, {
+        headers: { Authorization: `Bearer ${session.session.access_token}` },
+      });
+      const charsJson = await charsRes.json().catch(() => ({}));
+      if (charsRes.ok && Array.isArray(charsJson.characters)) {
+        setCharacters(charsJson.characters);
+      }
+    })();
+  }, [canManage, isImageWork, translatedCount, novelId]);
+
+  async function saveCharacterAppearance(name: string) {
+    const supabase = getBrowserSupabase();
+    const { data: session } = (await supabase?.auth.getSession()) ?? { data: null };
+    if (!session?.session) return;
+    const res = await fetch("/api/generate-images/characters", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.session.access_token}`,
+      },
+      body: JSON.stringify({ novelId, name, appearance: characterDraft }),
+    });
+    if (!res.ok) {
+      toast("Não consegui salvar a aparência. Tente de novo.", "error");
+      return;
+    }
+    setCharacters((prev) =>
+      prev.map((c) => (c.name === name ? { ...c, appearance: characterDraft } : c)),
+    );
+    setEditingCharacter(null);
+    toast(`Aparência de ${name} salva. As próximas imagens usam essa descrição.`, "success");
+  }
+
+  async function generateSceneImages() {
+    const supabase = getBrowserSupabase();
+    if (!supabase) return;
+    const { data: session } = await supabase.auth.getSession();
+    if (!session.session) {
+      toast("Entre na sua conta para gerar as imagens.", "error");
+      return;
+    }
+    stopImagesRef.current = false;
+    setGeneratingImages(true);
+    setImgStatus("Escolhendo as cenas importantes…");
+    try {
+      for (;;) {
+        if (stopImagesRef.current) {
+          setImgStatus("Pausado. Aperte o botão de novo para continuar de onde parou.");
+          break;
+        }
+        const res = await fetch("/api/generate-images", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.session.access_token}`,
+          },
+          body: JSON.stringify({ novelId }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error ?? "Falha ao gerar as imagens.");
+        if (json.progress) setImgProgress(json.progress);
+        if (json.done) {
+          setImgStatus("");
+          toast("Imagens das cenas prontas em todos os capítulos traduzidos! 🎉", "success");
+          router.refresh();
+          break;
+        }
+        if (json.waitingSeconds > 0) {
+          setImgStatus(
+            `A IA gratuita está no limite de 1 imagem a cada ~45s. Aguardando ${json.waitingSeconds}s…`,
+          );
+          await new Promise((r) => setTimeout(r, (json.waitingSeconds + 2) * 1000));
+        } else {
+          setImgStatus(
+            `Capítulo ${json.chapterNumber}: ${json.generated} imagem(ns) gerada(s). Continuando…`,
+          );
+        }
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Erro ao gerar as imagens.", "error");
+      setImgStatus("");
+    } finally {
+      setGeneratingImages(false);
+    }
+  }
+
   const readChapter = continueChapter ?? firstChapter;
   const pendingCount = Math.max(0, totalChapters - translatedCount);
   // Respeita a versão de leitura escolhida (traduzido/original).
@@ -229,9 +341,10 @@ export function NovelActions({
           {totalChapters > 0
             ? `${translatedCount} de ${totalChapters} capítulo(s) traduzidos para português. `
             : ""}
-          A tradução é feita pelo Muse, depois da aprovação do admin, e os
-          capítulos traduzidos podem trazer imagens das cenas. Capítulo
-          ainda no original dá para ler com o
+          A tradução é feita pelo Muse, depois da aprovação do admin. Os
+          capítulos traduzidos ganham imagens das cenas importantes em
+          anime realista colorido, geradas pela IA gratuita do site.
+          Capítulo ainda no original dá para ler com o
           tradutor do navegador (botão dentro do capítulo).
         </p>
         {translationStatus !== "approved" ? (
@@ -252,6 +365,102 @@ export function NovelActions({
               Todos os capítulos de texto já estão traduzidos. 🎉
             </p>
           )
+        )}
+        {canManage && !isImageWork && translatedCount > 0 && imgProgress && (imgProgress.pending > 0 || characters.length > 0) && (
+          <div className="mt-3">
+            <p className="text-sm text-dim">
+              Imagens das cenas: {imgProgress.withImages} de {imgProgress.translated}{" "}
+              capítulo(s) traduzidos com imagens.
+            </p>
+            {imgProgress.pending === 0 ? null : !generatingImages ? (
+              <button
+                type="button"
+                onClick={generateSceneImages}
+                className="btn-ghost mt-2 px-5"
+              >
+                <ImagePlus className="h-4 w-4" aria-hidden />
+                Gerar imagens das cenas (grátis)
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  stopImagesRef.current = true;
+                }}
+                className="btn-ghost mt-2 px-5"
+              >
+                Parar geração
+              </button>
+            )}
+            <p className="mt-1.5 text-xs leading-relaxed text-dim">
+              Gera 2 imagens das cenas importantes de cada capítulo
+              traduzido. É grátis, mas a IA gratuita faz 1 imagem a cada
+              ~45 segundos — pode fechar e continuar depois apertando o
+              botão de novo.
+            </p>
+            {imgStatus && (
+              <p className="mt-1.5 text-sm font-medium text-violet-200">{imgStatus}</p>
+            )}
+            {characters.length > 0 && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-medium text-violet-200">
+                  Aparência salva dos personagens ({characters.length})
+                </summary>
+                <p className="mt-1 text-xs leading-relaxed text-dim">
+                  A IA reutiliza estas descrições em todas as imagens da
+                  obra, para o personagem não mudar de visual. Toque em
+                  "Editar" para corrigir uma descrição.
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {characters.map((c) => (
+                    <li key={c.id} className="rounded-xl bg-white/5 p-2.5">
+                      <p className="text-sm font-semibold">{c.name}</p>
+                      {editingCharacter === c.name ? (
+                        <>
+                          <textarea
+                            value={characterDraft}
+                            onChange={(e) => setCharacterDraft(e.target.value)}
+                            rows={3}
+                            className="mt-1 w-full rounded-lg bg-black/30 p-2 text-sm"
+                          />
+                          <div className="mt-1.5 flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => saveCharacterAppearance(c.name)}
+                              className="rounded-full bg-violet-600 px-3 py-1 text-xs font-semibold text-white"
+                            >
+                              Salvar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingCharacter(null)}
+                              className="rounded-full border border-white/20 px-3 py-1 text-xs"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-xs leading-relaxed text-dim">{c.appearance}</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCharacter(c.name);
+                              setCharacterDraft(c.appearance);
+                            }}
+                            className="mt-1 text-xs font-medium text-violet-300 underline-offset-4 hover:underline"
+                          >
+                            Editar aparência
+                          </button>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
         )}
         {userId && ownerId === userId && translationStatus === "approved" && pendingCount > 0 && (
           <label className="btn-ghost mt-3 cursor-pointer px-5">
