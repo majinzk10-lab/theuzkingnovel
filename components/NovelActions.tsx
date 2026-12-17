@@ -252,14 +252,20 @@ export function NovelActions({
           router.refresh();
           break;
         }
-        if (json.waitingSeconds > 0) {
+        if (json.pendingJobs > 0) {
+          const waitMin = Math.max(1, Math.round((json.waitEstimateSeconds ?? 0) / 60));
           setImgStatus(
-            `A IA gratuita está no limite de 1 imagem a cada ~45s. Aguardando ${json.waitingSeconds}s…`,
+            `${json.pendingJobs} imagem(ns) na fila do gerador anime… espera estimada ~${waitMin} min. Pode fechar e voltar depois: os pedidos continuam na fila.`,
           );
-          await new Promise((r) => setTimeout(r, (json.waitingSeconds + 2) * 1000));
+          await new Promise((r) => setTimeout(r, 20_000));
+        } else if (json.submitted > 0) {
+          setImgStatus(
+            `Capítulo ${json.chapterNumber}: pedidos enviados à fila do gerador anime. Aguardando…`,
+          );
+          await new Promise((r) => setTimeout(r, 10_000));
         } else {
           setImgStatus(
-            `Capítulo ${json.chapterNumber}: ${json.generated} imagem(ns) gerada(s). Continuando…`,
+            `Capítulo ${json.chapterNumber}: ${json.generated} imagem(ns) pronta(s). Continuando…`,
           );
         }
       }
@@ -283,9 +289,9 @@ export function NovelActions({
     setRegenerating(true);
     setImgStatus(`Refazendo as imagens do capítulo ${number}…`);
     try {
-      // Primeira chamada apaga e gera; se a IA gratuita limitar no
-      // meio (1 imagem a cada ~45s), espera e continua no mesmo
-      // capítulo até completar as 2 imagens.
+      // Primeira chamada apaga as imagens e envia os pedidos novos à
+      // fila do gerador anime; as seguintes recolhem as imagens
+      // prontas até o capítulo completar as 2.
       let first = true;
       let generatedTotal = 0;
       for (;;) {
@@ -303,15 +309,16 @@ export function NovelActions({
         if (!res.ok) throw new Error(json.error ?? "Falha ao refazer as imagens.");
         if (json.progress) setImgProgress(json.progress);
         first = false;
-        if (json.chapterNumber === number) generatedTotal += json.generated ?? 0;
+        generatedTotal += json.generated ?? 0;
         if (json.done || generatedTotal >= 2) break;
-        if (json.chapterNumber !== number && generatedTotal > 0) break;
-        if (json.waitingSeconds > 0) {
+        if (json.chapterNumber != null && json.chapterNumber > number) break;
+        if (json.pendingJobs > 0) {
+          const waitMin = Math.max(1, Math.round((json.waitEstimateSeconds ?? 0) / 60));
           setImgStatus(
-            `A IA gratuita está no limite de 1 imagem a cada ~45s. Aguardando ${json.waitingSeconds}s…`,
+            `Capítulo ${number} na fila do gerador anime… espera estimada ~${waitMin} min. Pode fechar e voltar depois.`,
           );
-          await new Promise((r) => setTimeout(r, (json.waitingSeconds + 2) * 1000));
-        } else if ((json.generated ?? 0) === 0 && json.chapterNumber !== number) {
+          await new Promise((r) => setTimeout(r, 20_000));
+        } else if ((json.generated ?? 0) === 0 && (json.submitted ?? 0) === 0) {
           break;
         }
       }
@@ -400,7 +407,7 @@ export function NovelActions({
             : ""}
           A tradução é feita pelo Muse, depois da aprovação do admin. Os
           capítulos traduzidos ganham imagens das cenas importantes em
-          anime colorido, geradas pela IA gratuita do site.
+          anime colorido, geradas pelo gerador anime gratuito do site.
           Capítulo ainda no original dá para ler com o
           tradutor do navegador (botão dentro do capítulo).
         </p>
@@ -450,10 +457,13 @@ export function NovelActions({
               </button>
             )}
             <p className="mt-1.5 text-xs leading-relaxed text-dim">
-              Gera 2 imagens das cenas importantes de cada capítulo
-              traduzido. É grátis, mas a IA gratuita faz 1 imagem a cada
-              ~45 segundos — pode fechar e continuar depois apertando o
-              botão de novo.
+              Gera 2 imagens anime das cenas importantes de cada capítulo
+              traduzido, no gerador anime gratuito (Animagine). Ele
+              trabalha por fila, então cada imagem pode levar alguns
+              minutos — pode fechar e voltar depois: os pedidos continuam
+              na fila e o botão recolhe as imagens prontas. Com sua chave
+              gratuita do AI Horde cadastrada em Tradução, a fila anda
+              mais rápido.
             </p>
             {imgStatus && (
               <p className="mt-1.5 text-sm font-medium text-violet-200">{imgStatus}</p>

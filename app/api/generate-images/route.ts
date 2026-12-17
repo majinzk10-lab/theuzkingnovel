@@ -5,30 +5,41 @@ import * as nvidia from "@/lib/server/nvidia";
 import {
   characterNameKey,
   characterSeed,
-  importantScenePrompt,
   type CharacterAppearance,
 } from "@/lib/server/translation-core";
 import {
-  generatePollinationsImage,
-  PollinationsRateLimitError,
-} from "@/lib/server/pollinations";
+  animaginePrompt,
+  checkHordeImage,
+  downloadHordeImage,
+  fetchHordeResult,
+  hordeImageExtension,
+  submitHordeImage,
+  HORDE_ANONYMOUS_KEY,
+  HORDE_MODEL,
+} from "@/lib/server/horde";
 
 /**
- * IA de imagens das cenas (grátis): para cada capítulo traduzido,
- * escolhe as 2 cenas importantes (Nemotron com a chave NVIDIA já
- * salva, só para escolher cenas e escrever os prompts) e gera as
- * imagens no Pollinations, sem chave. Pedido de Matheus em
- * 17/12/2026. Cada chamada processa um capítulo (ou parte dele) e
- * devolve o progresso; o botão no site repete até zerar os
- * pendentes — fechar a página não perde nada, é só apertar de novo.
+ * IA de imagens das cenas: para cada capítulo traduzido, escolhe as
+ * 2 cenas importantes (Nemotron com a chave NVIDIA já salva, só para
+ * escolher cenas e escrever os prompts) e gera as imagens no
+ * gerador anime especialista (AI Horde / Animagine XL, grátis).
+ * Pedido de Matheus em 17/12/2026 ("anime, não real"; trocou para o
+ * gerador especialista no mesmo dia).
+ *
+ * O Horde é uma fila assíncrona: cada chamada primeiro recolhe as
+ * imagens prontas da fila e depois envia os próximos pedidos. O
+ * botão no site repete as chamadas até zerar — fechar a página não
+ * perde nada, os pedidos continuam na fila e é só apertar de novo.
  */
 
 export const maxDuration = 300;
 
 const TARGET_IMAGES = 2;
 const MIN_PARAGRAPHS = 8;
-/** Orçamento de tempo por chamada (a geração gratuita espera ~45s). */
-const TIME_BUDGET_MS = 240_000;
+/** Quantos pedidos da fila conferir por chamada. */
+const MAX_JOB_CHECKS = 6;
+/** Tentativas por imagem antes de desistir nesta rodada. */
+const MAX_ATTEMPTS = 2;
 
 type Supabase = ReturnType<typeof getServiceSupabase>;
 
@@ -111,17 +122,142 @@ async function computeProgress(supabase: Supabase, novelId: string): Promise<Pro
   };
 }
 
+interface ImageJob {
+  id: string;
+  chapter_id: string;
+  paragraph_index: number;
+  horde_id: string;
+  prompt: string;
+  seed: number | null;
+  attempts: number;
+}
+
+/** Chave do AI Horde: a do usuário primeiro, depois doadas; senão anônima. */
+async function hordeKeyFor(supabase: Supabase, userId: string): Promise<string> {
+  const { data: credentials } = await supabase
+    .from("api_credentials")
+    .select("*")
+    .eq("provider", "aihorde")
+    .eq("consent", true)
+    .is("revoked_at", null)
+    .order("last_used_at", { ascending: true, nullsFirst: true });
+  const candidates = [
+    ...(credentials ?? []).filter((c) => c.user_id === userId),
+    ...(credentials ?? []).filter((c) => c.user_id !== userId),
+  ];
+  for (const credential of candidates) {
+    try {
+      return decryptSecret(credential.encrypted_key as string);
+    } catch {
+      // tenta a próxima
+    }
+  }
+  return HORDE_ANONYMOUS_KEY;
+}
+
+/**
+ * Recolhe as imagens prontas da fila: baixa, guarda no capítulo e
+ * apaga o pedido. Pedido falhado/censurado tenta de novo com outra
+ * seed (até MAX_ATTEMPTS). Devolve quantas imagens entraram e a
+ * maior espera estimada entre os pedidos restantes.
+ */
+async function collectFinishedJobs(
+  supabase: Supabase,
+  novel: { id: string; owner_id: string },
+  hordeKey: string,
+): Promise<{ generated: number; waitEstimateSeconds: number }> {
+  const { data: jobs } = await supabase
+    .from("image_jobs")
+    .select("*")
+    .eq("novel_id", novel.id)
+    .order("created_at", { ascending: true })
+    .limit(MAX_JOB_CHECKS);
+  let generated = 0;
+  let waitEstimateSeconds = 0;
+  for (const job of (jobs ?? []) as ImageJob[]) {
+    let check;
+    try {
+      check = await checkHordeImage(hordeKey, job.horde_id);
+    } catch {
+      continue; // fila instável agora; tenta na próxima chamada
+    }
+    if (!check.done && !check.faulted) {
+      waitEstimateSeconds = Math.max(waitEstimateSeconds, check.waitTimeSeconds);
+      continue;
+    }
+    let stored = false;
+    if (check.done && !check.faulted) {
+      const result = await fetchHordeResult(hordeKey, job.horde_id).catch(() => null);
+      if (result && !result.censored) {
+        try {
+          const image = await downloadHordeImage(result.imageUrl);
+          const { ext, contentType } = hordeImageExtension(image);
+          const path = `${novel.owner_id}/${novel.id}/${job.chapter_id}/${job.paragraph_index}.${ext}`;
+          const { error: upError } = await supabase.storage
+            .from("chapter-images")
+            .upload(path, image, { contentType, upsert: true });
+          if (upError) throw new Error(upError.message);
+          await supabase.from("chapter_images").upsert(
+            {
+              chapter_id: job.chapter_id,
+              paragraph_index: job.paragraph_index,
+              image_url: path,
+              prompt: job.prompt,
+              model: `${HORDE_MODEL} (AI Horde, grátis)`,
+            },
+            { onConflict: "chapter_id,paragraph_index" },
+          );
+          stored = true;
+          generated++;
+        } catch {
+          stored = false;
+        }
+      }
+    }
+    if (stored) {
+      await supabase.from("image_jobs").delete().eq("id", job.id);
+    } else if (job.attempts + 1 < MAX_ATTEMPTS) {
+      // Falhou ou foi censurada: tenta de novo com outra seed.
+      try {
+        const nextSeed = job.seed != null ? job.seed + 1 : undefined;
+        const submitted = await submitHordeImage(hordeKey, job.prompt, nextSeed);
+        await supabase
+          .from("image_jobs")
+          .update({
+            horde_id: submitted.id,
+            seed: nextSeed ?? null,
+            attempts: job.attempts + 1,
+          })
+          .eq("id", job.id);
+      } catch {
+        await supabase.from("image_jobs").delete().eq("id", job.id);
+      }
+    } else {
+      await supabase.from("image_jobs").delete().eq("id", job.id);
+    }
+  }
+  return { generated, waitEstimateSeconds };
+}
+
+async function pendingJobCount(supabase: Supabase, novelId: string): Promise<number> {
+  const { count } = await supabase
+    .from("image_jobs")
+    .select("id", { count: "exact", head: true })
+    .eq("novel_id", novelId);
+  return count ?? 0;
+}
+
 export async function GET(req: Request) {
   const novelId = new URL(req.url).searchParams.get("novelId");
   if (!novelId) return NextResponse.json({ error: "Obra não informada." }, { status: 400 });
   const auth = await authorize(req, novelId);
   if ("error" in auth && auth.error) return auth.error;
   const progress = await computeProgress(auth.supabase!, novelId);
-  return NextResponse.json({ progress });
+  const pendingJobs = await pendingJobCount(auth.supabase!, novelId);
+  return NextResponse.json({ progress, pendingJobs });
 }
 
 export async function POST(req: Request) {
-  const startedAt = Date.now();
   const body = (await req.json().catch(() => ({}))) as {
     novelId?: string;
     dryRun?: boolean;
@@ -137,7 +273,18 @@ export async function POST(req: Request) {
     user: { id: string };
   };
 
-  // Próximo capítulo traduzido com menos de 2 imagens.
+  const hordeKey = await hordeKeyFor(supabase, user.id);
+
+  // 1) Recolhe o que já ficou pronto na fila.
+  let generated = 0;
+  let waitEstimateSeconds = 0;
+  if (!body.dryRun) {
+    const collected = await collectFinishedJobs(supabase, novel, hordeKey);
+    generated = collected.generated;
+    waitEstimateSeconds = collected.waitEstimateSeconds;
+  }
+
+  // Capítulos traduzidos com texto suficiente para ilustrar.
   const { data: translated } = await supabase
     .from("chapters")
     .select("id, number, translated_text")
@@ -151,10 +298,25 @@ export async function POST(req: Request) {
       .filter((p: string) => p.trim());
     return paragraphs.length >= MIN_PARAGRAPHS;
   });
+
+  // Imagens prontas + pedidos na fila por capítulo.
+  const { data: allImages } = await supabase
+    .from("chapter_images")
+    .select("chapter_id, paragraph_index")
+    .in("chapter_id", chapters.map((c) => c.id));
+  const { data: allJobs } = await supabase
+    .from("image_jobs")
+    .select("chapter_id, paragraph_index")
+    .eq("novel_id", novel.id);
+  const coveredByChapter = new Map<string, Set<number>>();
+  for (const row of [...(allImages ?? []), ...(allJobs ?? [])]) {
+    const set = coveredByChapter.get(row.chapter_id) ?? new Set<number>();
+    set.add(row.paragraph_index as number);
+    coveredByChapter.set(row.chapter_id, set);
+  }
+
   let target: (typeof chapters)[number] | null = null;
-  let existingIndices: number[] = [];
   if (body.regenerateChapter) {
-    // Refazer: apaga as imagens atuais do capítulo e gera de novo.
     target = chapters.find((c) => c.number === body.regenerateChapter) ?? null;
     if (!target) {
       return NextResponse.json(
@@ -172,28 +334,30 @@ export async function POST(req: Request) {
         .filter((p) => !/^https?:\/\//.test(p));
       if (paths.length) await supabase.storage.from("chapter-images").remove(paths);
       await supabase.from("chapter_images").delete().eq("chapter_id", target.id);
+      await supabase.from("image_jobs").delete().eq("chapter_id", target.id);
+      coveredByChapter.set(target.id, new Set());
     }
-    existingIndices = [];
   } else {
-    for (const chapter of chapters) {
-      const { data: images } = await supabase
-        .from("chapter_images")
-        .select("paragraph_index")
-        .eq("chapter_id", chapter.id);
-      const indices = (images ?? []).map((i) => i.paragraph_index as number);
-      if (indices.length < TARGET_IMAGES) {
-        target = chapter;
-        existingIndices = indices;
-        break;
-      }
-    }
-  }
-  const progressBefore = await computeProgress(supabase, novel.id);
-  if (!target) {
-    return NextResponse.json({ done: true, generated: 0, progress: progressBefore });
+    target =
+      chapters.find(
+        (c) => (coveredByChapter.get(c.id)?.size ?? 0) < TARGET_IMAGES,
+      ) ?? null;
   }
 
-  // Chave NVIDIA (só para escolher as cenas): a do usuário primeiro.
+  const progressBefore = await computeProgress(supabase, novel.id);
+  if (!target) {
+    const pendingJobs = await pendingJobCount(supabase, novel.id);
+    return NextResponse.json({
+      done: pendingJobs === 0,
+      generated,
+      submitted: 0,
+      pendingJobs,
+      waitEstimateSeconds,
+      progress: progressBefore,
+    });
+  }
+
+  // 2) Escolhe as cenas do capítulo alvo (chave NVIDIA salva).
   const { data: credentials } = await supabase
     .from("api_credentials")
     .select("*")
@@ -209,14 +373,12 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error:
-          "Para escolher as cenas importantes, o site usa sua chave NVIDIA já salva. Cadastre a sua em Tradução (menu ⋮) e tente de novo. As imagens em si são grátis e sem chave.",
+          "Para escolher as cenas importantes, o site usa sua chave NVIDIA já salva. Cadastre a sua em Tradução (menu ⋮) e tente de novo. As imagens em si são grátis.",
       },
       { status: 400 },
     );
   }
 
-  // Aparências já salvas da obra: a IA reutiliza as mesmas descrições
-  // para não gerar personagens aleatórios.
   const { data: savedCharacters } = await supabase
     .from("novel_characters")
     .select("name, appearance")
@@ -229,11 +391,9 @@ export async function POST(req: Request) {
   let scenes: { paragraphIndex: number; prompt: string; characters: string[] }[] = [];
   let foundCharacters: CharacterAppearance[] = [];
   let sceneError = "";
-  let nvidiaKey = "";
   for (const credential of candidates) {
     try {
       const apiKey = decryptSecret(credential.encrypted_key as string);
-      nvidiaKey = apiKey;
       const result = await nvidia.extractImportantScenes(
         apiKey,
         target.translated_text ?? "",
@@ -248,7 +408,6 @@ export async function POST(req: Request) {
     }
   }
 
-  // Salva/atualiza as aparências (mantém a descrição mais completa).
   const appearanceByKey = new Map<string, CharacterAppearance>();
   for (const c of knownCharacters) appearanceByKey.set(characterNameKey(c.name), c);
   for (const c of foundCharacters) {
@@ -279,6 +438,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error: `Não consegui escolher as cenas do capítulo ${target.number} agora. Tente de novo em alguns minutos. (${sceneError.slice(0, 140)})`,
+        generated,
         progress: progressBefore,
       },
       { status: 502 },
@@ -295,14 +455,15 @@ export async function POST(req: Request) {
     });
   }
 
+  // 3) Envia à fila as cenas que ainda faltam neste capítulo.
+  const covered = coveredByChapter.get(target.id) ?? new Set<number>();
   const needed = scenes
-    .filter((s) => !existingIndices.includes(s.paragraphIndex))
-    .slice(0, TARGET_IMAGES - existingIndices.length);
+    .filter((s) => !covered.has(s.paragraphIndex))
+    .slice(0, TARGET_IMAGES - covered.size);
 
-  // Prompt final: estilo anime na frente + cena com a aparência
-  // salva dos personagens dentro da descrição. Seed fixa do
-  // personagem principal ajuda a manter o visual.
-  const buildPrompt = (scene: (typeof needed)[number]) => {
+  let submitted = 0;
+  let submitError = "";
+  for (const scene of needed) {
     const names =
       scene.characters.length > 0
         ? scene.characters
@@ -312,104 +473,50 @@ export async function POST(req: Request) {
     const cast = names
       .map((name) => appearanceByKey.get(characterNameKey(name)))
       .filter((c): c is CharacterAppearance => Boolean(c));
-    const mainCharacter = names[0];
-    return {
-      prompt: importantScenePrompt(scene.prompt, cast),
-      seed: mainCharacter ? characterSeed(novel.id, mainCharacter) : undefined,
-    };
-  };
-
-  const generateAndStore = async (scene: (typeof needed)[number]) => {
-    const { prompt, seed } = buildPrompt(scene);
-    // O gerador gratuito às vezes puxa para o realista: um juiz de
-    // visão confere o estilo e, se sair realista, tenta de novo com
-    // outra seed (máx. 2 tentativas por imagem).
-    let image = await generatePollinationsImage(prompt, seed);
-    if (nvidiaKey) {
-      const verdict = await nvidia
-        .judgeAnimeStyle(nvidiaKey, image)
-        .catch(() => null);
-      if (verdict === "realistic") {
-        const elapsed = Date.now() - startedAt;
-        if (elapsed + 60_000 <= TIME_BUDGET_MS) {
-          await new Promise((r) => setTimeout(r, 46_000));
-          const retry = await generatePollinationsImage(
-            prompt,
-            seed != null ? seed + 1 : undefined,
-          ).catch(() => null);
-          if (retry) image = retry;
-        }
-      }
-    }
-    const path = `${novel.owner_id}/${novel.id}/${target.id}/${scene.paragraphIndex}.jpg`;
-    const { error: upError } = await supabase.storage
-      .from("chapter-images")
-      .upload(path, image, { contentType: "image/jpeg", upsert: true });
-    if (upError) throw new Error(upError.message);
-    await supabase.from("chapter_images").upsert(
-      {
-        chapter_id: target.id,
-        paragraph_index: scene.paragraphIndex,
-        image_url: path,
-        prompt,
-        model: "Pollinations FLUX (grátis)",
-      },
-      { onConflict: "chapter_id,paragraph_index" },
-    );
-  };
-
-  let generated = 0;
-  let waitingSeconds = 0;
-  for (const scene of needed) {
-    if (generated > 0 && Date.now() - startedAt > TIME_BUDGET_MS) break;
+    const prompt = animaginePrompt(scene.prompt, cast);
+    const seed = names[0] ? characterSeed(novel.id, names[0]) : undefined;
     try {
-      await generateAndStore(scene);
-      generated++;
-    } catch (err) {
-      if (err instanceof PollinationsRateLimitError) {
-        const elapsed = Date.now() - startedAt;
-        const waitMs = err.retryAfterSeconds * 1000;
-        if (elapsed + waitMs + 15_000 <= TIME_BUDGET_MS) {
-          await new Promise((r) => setTimeout(r, waitMs));
-          try {
-            await generateAndStore(scene);
-            generated++;
-            continue;
-          } catch (retryErr) {
-            if (retryErr instanceof PollinationsRateLimitError) {
-              waitingSeconds = retryErr.retryAfterSeconds;
-              break;
-            }
-            return NextResponse.json(
-              {
-                error: `A geração gratuita falhou no capítulo ${target.number}. Tente de novo em alguns minutos.`,
-                generated,
-                progress: await computeProgress(supabase, novel.id),
-              },
-              { status: 502 },
-            );
-          }
-        }
-        waitingSeconds = err.retryAfterSeconds;
-        break;
-      }
-      return NextResponse.json(
+      const result = await submitHordeImage(hordeKey, prompt, seed);
+      const { error: jobError } = await supabase.from("image_jobs").upsert(
         {
-          error: `A geração gratuita falhou no capítulo ${target.number}. Tente de novo em alguns minutos. (${err instanceof Error ? err.message.slice(0, 140) : "erro"})`,
-          generated,
-          progress: await computeProgress(supabase, novel.id),
+          novel_id: novel.id,
+          chapter_id: target.id,
+          paragraph_index: scene.paragraphIndex,
+          horde_id: result.id,
+          prompt,
+          seed: seed ?? null,
+          attempts: 0,
         },
-        { status: 502 },
+        { onConflict: "chapter_id,paragraph_index" },
       );
+      if (jobError) throw new Error(jobError.message);
+      submitted++;
+    } catch (err) {
+      submitError = err instanceof Error ? err.message : "falhou";
     }
   }
 
   const progress = await computeProgress(supabase, novel.id);
+  const pendingJobs = await pendingJobCount(supabase, novel.id);
+  if (submitted === 0 && generated === 0 && pendingJobs === 0 && submitError) {
+    return NextResponse.json(
+      {
+        error: `O gerador anime não aceitou o pedido agora. Tente de novo em alguns minutos. (${submitError.slice(0, 140)})`,
+        generated,
+        submitted,
+        pendingJobs,
+        progress,
+      },
+      { status: 502 },
+    );
+  }
   return NextResponse.json({
-    done: progress.pending === 0,
+    done: progress.pending === 0 && pendingJobs === 0,
     chapterNumber: target.number,
     generated,
-    waitingSeconds,
+    submitted,
+    pendingJobs,
+    waitEstimateSeconds,
     progress,
   });
 }

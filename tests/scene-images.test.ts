@@ -1,33 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseFreeLimitRetry } from "../lib/server/pollinations";
 import {
   characterNameKey,
   characterSeed,
   extractImportantScenesWith,
-  importantScenePrompt,
 } from "../lib/server/translation-core";
+import { animaginePrompt, hordeImageExtension } from "../lib/server/horde";
 
-test("parseFreeLimitRetry lê os segundos do limite gratuito", () => {
-  assert.equal(
-    parseFreeLimitRetry(
-      "Free limit reached: 1 image every 45 seconds per network. Retry after 27s",
-    ),
-    27,
-  );
-  assert.equal(parseFreeLimitRetry("erro qualquer"), null);
-});
-
-test("importantScenePrompt mantém o estilo pedido (anime 2D, não realista)", () => {
-  const prompt = importantScenePrompt("adult woman smiling at a doorway, photorealistic photo", [
+test("animaginePrompt usa tags de qualidade, cena fiel e aparência salva", () => {
+  const prompt = animaginePrompt("adult woman smiling at a doorway, photorealistic photo", [
     { name: "Yuna", appearance: "long black hair, blue eyes, realistic skin" },
   ]);
-  assert.match(prompt, /^2d anime art style/);
-  assert.match(prompt, /flat cel shading/);
-  assert.match(prompt, /clean lineart/);
-  assert.match(prompt, /no text/);
-  assert.match(prompt, /Yuna \(long black hair, blue eyes, skin\)/);
-  assert.doesNotMatch(prompt, /semi-realistic|photorealistic|realistic|photo/);
+  assert.match(prompt, /^masterpiece, best quality/);
+  assert.match(prompt, /adult woman smiling at a doorway/);
+  assert.match(prompt, /Yuna: long black hair, blue eyes, skin/);
+  assert.match(prompt, /Anime illustration/);
+  assert.doesNotMatch(prompt, /photorealistic|realistic|photo/);
+  assert.ok(prompt.length <= 1000);
+});
+
+test("hordeImageExtension reconhece webp, jpeg e png", () => {
+  const webp = Buffer.concat([
+    Buffer.from("RIFF"),
+    Buffer.alloc(4),
+    Buffer.from("WEBP"),
+    Buffer.alloc(16),
+  ]);
+  assert.equal(hordeImageExtension(webp).ext, "webp");
+  assert.equal(hordeImageExtension(Buffer.from([0xff, 0xd8, 0xff, 0xe0])).ext, "jpg");
+  assert.equal(
+    hordeImageExtension(Buffer.from([0x89, 0x50, 0x4e, 0x47])).ext,
+    "png",
+  );
 });
 
 test("extractImportantScenesWith valida índices, limita a 2 cenas e traz personagens", async () => {

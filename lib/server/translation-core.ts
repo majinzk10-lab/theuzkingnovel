@@ -425,25 +425,6 @@ export function sanitizeScenePrompt(prompt: string): string {
     .trim();
 }
 
-/**
- * Estilo das imagens de cena pedido por Matheus: anime 2D, não
- * realista (17/12/2026). O estilo vai na frente e a aparência dos
- * personagens entra dentro da descrição da cena — foi o formato que
- * gerou anime de verdade no teste (o bloco separado "Characters —"
- * puxava o resultado para semi-realista).
- */
-export function importantScenePrompt(
-  prompt: string,
-  characters: CharacterAppearance[] = [],
-): string {
-  const scene = sanitizeScenePrompt(prompt);
-  const cast = characters
-    .map((c) => `${c.name} (${sanitizeScenePrompt(c.appearance)})`)
-    .join(", ");
-  const body = cast ? `${scene} Featuring ${cast}.` : scene;
-  return `2d anime art style, flat cel shading, vibrant flat colors, sharp clean lineart, anime key visual, anime screencap style, expressive anime eyes: ${body} Detailed anime illustration, light novel insert art, full scene composition, no text, no speech bubbles, no watermark.`;
-}
-
 export function coverPrompt(title: string, synopsis?: string | null): string {
   return [
     `Book cover illustration, Semi-Realistic Digital Anime Art, dramatic lighting,`,

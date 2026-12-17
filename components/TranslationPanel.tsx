@@ -44,11 +44,17 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
     detail:
       "A chave Gemini não é mais usada no site.",
   },
+  aihorde: {
+    placeholder: "Cole sua chave do AI Horde",
+    detail:
+      "A chave do AI Horde (gratuita) melhora a prioridade das imagens anime das cenas na fila do gerador. Sem chave também funciona, só demora mais.",
+  },
 };
 
 export const IMAGE_PROVIDER_LABEL: Record<Provider, string> = {
   nvidia: "FLUX (NVIDIA)",
   gemini: "Imagem do Gemini",
+  aihorde: "Animagine XL (AI Horde)",
 };
 
 function CredentialForm({
@@ -185,8 +191,11 @@ function CredentialForm({
             required
             className="mt-0.5 h-4 w-4"
           />
-          Consinto com o uso da minha chave {label} para gerar capas com
-          IA no site — nas minhas obras e, como doação, nas obras de
+          Consinto com o uso da minha chave {label} para{" "}
+          {provider === "aihorde"
+            ? "gerar as imagens anime das cenas"
+            : "gerar capas com IA"}{" "}
+          no site — nas minhas obras e, como doação, nas obras de
           outras pessoas — até eu revogar. Entendo que o consumo/limite é
           da minha conta {label}.
         </label>
@@ -206,6 +215,7 @@ export function TranslationPanel() {
   const [statuses, setStatuses] = useState<Record<Provider, CredentialStatus | null>>({
     nvidia: null,
     gemini: null,
+    aihorde: null,
   });
   const [keys, setKeys] = useState<{ id: string; provider: string; hint: string }[]>([]);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
@@ -309,6 +319,50 @@ export function TranslationPanel() {
         </details>
         <div className="mt-4">
           <CredentialForm provider="nvidia" status={statuses.nvidia} keys={keys.filter((k) => k.provider === "nvidia")} onChanged={load} />
+        </div>
+      </section>
+
+      <section className="panel p-4 sm:p-5">
+        <h2 className="section-title flex items-center gap-2">
+          <ImageIcon className="h-5 w-5 text-accent" aria-hidden />
+          Sua chave do AI Horde (imagens anime das cenas)
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-dim">
+          As imagens das cenas são geradas pelo Animagine XL, um gerador
+          gratuito especialista em anime que trabalha por fila. Sem chave
+          funciona, mas a fila é lenta; com sua chave gratuita do AI
+          Horde, seus pedidos ganham prioridade e as imagens ficam
+          prontas bem mais rápido. A chave fica criptografada e aparece
+          só mascarada.
+        </p>
+        <details className="mt-4 rounded-xl border border-line bg-surface2 p-4">
+          <summary className="cursor-pointer text-sm font-bold">
+            Como gerar sua chave gratuita do AI Horde
+          </summary>
+          <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-dim">
+            <li>
+              Abra{" "}
+              <a
+                href="https://aihorde.net"
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-accent hover:underline"
+              >
+                aihorde.net
+              </a>{" "}
+              e toque em “Register” para criar sua conta gratuita.
+            </li>
+            <li>Depois de entrar, abra seu perfil (seu nome de usuário).</li>
+            <li>Copie a “API Key” que aparece no perfil.</li>
+            <li>Volte aqui, cole a chave no campo AI Horde e salve.</li>
+          </ol>
+          <p className="mt-3 text-xs">
+            A conta e a chave são gratuitas e ficam só suas: nunca cole sua
+            chave em chats ou para outras pessoas.
+          </p>
+        </details>
+        <div className="mt-4">
+          <CredentialForm provider="aihorde" status={statuses.aihorde} keys={keys.filter((k) => k.provider === "aihorde")} onChanged={load} />
         </div>
       </section>
     </div>

@@ -210,56 +210,6 @@ export function extractScenes(
   );
 }
 
-/**
- * Juiz de estilo: a imagem saiu anime 2D ou realista/foto? Usa um
- * modelo de visão da NVIDIA com a mesma chave. Retorna null quando
- * não dá para julgar (o chamador aceita a imagem nesse caso).
- */
-export async function judgeAnimeStyle(
-  apiKey: string,
-  image: Buffer,
-): Promise<"anime" | "realistic" | null> {
-  const res = await fetch(CHAT_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      model: "meta/llama-3.2-11b-vision-instruct",
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: "Is this image a 2D anime illustration (drawn, cel shading, anime face) or a realistic, photo-like or 3D-render style image? Answer with exactly one word: ANIME or REALISTIC.",
-            },
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:image/jpeg;base64,${image.toString("base64")}`,
-              },
-            },
-          ],
-        },
-      ],
-      max_tokens: 8,
-      temperature: 0,
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (!res.ok) return null;
-  const json = (await res.json().catch(() => null)) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  } | null;
-  const answer = (json?.choices?.[0]?.message?.content ?? "").toUpperCase();
-  if (answer.includes("ANIME")) return "anime";
-  if (answer.includes("REALISTIC")) return "realistic";
-  return null;
-}
-
 /** Cenas importantes + aparências salvas para a IA de imagens gratuita. */
 export function extractImportantScenes(
   apiKey: string,
