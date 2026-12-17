@@ -13,6 +13,18 @@ import {
 const HORDE_BASE = "https://aihorde.net/api/v2";
 export const HORDE_ANONYMOUS_KEY = "0000000000";
 export const HORDE_MODEL = "Animagine XL";
+/**
+ * Modelos anime aceitos na fila: o Horde entrega o pedido ao
+ * primeiro trabalhador livre entre eles. Só o Animagine XL tinha 1
+ * trabalhador e fila longa (17/12/2026); com vários modelos anime
+ * a espera cai de dezenas de minutos para poucos minutos.
+ */
+export const HORDE_MODELS = [
+  "Animagine XL",
+  "AMPonyXL",
+  "WAI-ANI-NSFW-PONYXL",
+  "Flat-2D Animerge",
+];
 
 const NEGATIVE_PROMPT =
   "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, photorealistic, realistic, 3d, photo";
@@ -40,7 +52,7 @@ export function animaginePrompt(
     .map((c) => `${c.name}: ${sanitizeScenePrompt(c.appearance).slice(0, 180)}`)
     .join("; ");
   const body = cast ? `${scene}. Characters — ${cast}.` : scene;
-  return `masterpiece, best quality, newest, absurdres, ${body} Anime illustration, vibrant colors, detailed shading, light novel insert art, full scene composition.`.slice(
+  return `masterpiece, best quality, score_9, score_8_up, newest, absurdres, ${body} Anime illustration, vibrant colors, detailed shading, light novel insert art, full scene composition.`.slice(
     0,
     1000,
   );
@@ -64,13 +76,13 @@ export async function submitHordeImage(
       params: {
         width: 832,
         height: 1216,
-        steps: 28,
+        steps: 24,
         cfg_scale: 7,
         sampler_name: "k_euler_a",
         negative_prompt: NEGATIVE_PROMPT,
         ...(seed != null ? { seed: String(seed) } : {}),
       },
-      models: [HORDE_MODEL],
+      models: HORDE_MODELS,
       nsfw: true,
       censor_nsfw: false,
       r2: true,
@@ -130,6 +142,7 @@ export async function checkHordeImage(
 export interface HordeResult {
   imageUrl: string;
   censored: boolean;
+  model: string;
 }
 
 export async function fetchHordeResult(
@@ -142,11 +155,15 @@ export async function fetchHordeResult(
   });
   if (!res.ok) return null;
   const json = (await res.json().catch(() => null)) as {
-    generations?: Array<{ img?: string; censored?: boolean }>;
+    generations?: Array<{ img?: string; censored?: boolean; model?: string }>;
   } | null;
   const gen = json?.generations?.[0];
   if (!gen?.img) return null;
-  return { imageUrl: gen.img, censored: Boolean(gen.censored) };
+  return {
+    imageUrl: gen.img,
+    censored: Boolean(gen.censored),
+    model: gen.model ?? HORDE_MODEL,
+  };
 }
 
 /** Baixa a imagem gerada (WebP) e valida o formato. */

@@ -203,7 +203,7 @@ async function collectFinishedJobs(
               paragraph_index: job.paragraph_index,
               image_url: path,
               prompt: job.prompt,
-              model: `${HORDE_MODEL} (AI Horde, grátis)`,
+              model: `${result.model} (AI Horde, grátis)`,
             },
             { onConflict: "chapter_id,paragraph_index" },
           );
