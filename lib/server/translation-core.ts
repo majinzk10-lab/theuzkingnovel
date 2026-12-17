@@ -58,6 +58,18 @@ export type ChatFn = (
   opts?: { maxTokens?: number; temperature?: number },
 ) => Promise<string>;
 
+/**
+ * Teto de tamanho da tradução em relação ao original. Inglês→pt-BR
+ * fica perto de 1×; coreano/japonês/chinês→pt-BR fiel fica em
+ * ~2,0–2,2× (medido em 17/12/2026 na tradução de Mulheres de
+ * Sucesso), então o teto dessas línguas é maior.
+ */
+export function maxTranslationRatio(originalLanguage?: string | null): number {
+  const lang = (originalLanguage ?? "").toLowerCase();
+  if (lang.startsWith("ko") || lang.startsWith("ja") || lang.startsWith("zh")) return 2.8;
+  return 1.6;
+}
+
 export interface GeneratedImage {
   base64: string;
   model: string;

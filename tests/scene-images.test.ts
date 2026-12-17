@@ -72,3 +72,12 @@ test("characterNameKey normaliza acento e caixa; seed é estável por personagem
   assert.equal(characterSeed("obra-1", "Yuna"), characterSeed("obra-1", "yuna"));
   assert.notEqual(characterSeed("obra-1", "Yuna"), characterSeed("obra-1", "Ren"));
 });
+
+test("maxTranslationRatio libera coreano/japonês/chinês e mantém o teto do inglês", async () => {
+  const { maxTranslationRatio } = await import("../lib/server/translation-core");
+  assert.equal(maxTranslationRatio("ko"), 2.8);
+  assert.equal(maxTranslationRatio("ja"), 2.8);
+  assert.equal(maxTranslationRatio("zh"), 2.8);
+  assert.equal(maxTranslationRatio("en"), 1.6);
+  assert.equal(maxTranslationRatio(null), 1.6);
+});

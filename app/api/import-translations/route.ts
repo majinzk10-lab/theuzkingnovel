@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
-import { findModelContamination } from "@/lib/server/translation-core";
+import { findModelContamination, maxTranslationRatio } from "@/lib/server/translation-core";
 import { checkParagraphs } from "@/lib/language";
 import { isAdmin } from "@/lib/server/admin";
 
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   const supabase = getServiceSupabase();
   const { data: novel } = await supabase
     .from("novels")
-    .select("id, owner_id, title, translation_status, admin_locked")
+    .select("id, owner_id, title, translation_status, admin_locked, original_language")
     .eq("id", body.novelId)
     .maybeSingle();
   if (!novel) return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
@@ -192,7 +192,11 @@ export async function POST(req: Request) {
             });
             continue;
           }
-          if (original && (text.length < original.length * 0.35 || text.length > original.length * 1.6)) {
+          if (
+            original &&
+            (text.length < original.length * 0.35 ||
+              text.length > original.length * maxTranslationRatio(novel.original_language))
+          ) {
             results.push({ number, status: "recusado", detail: "tamanho incompatível com o original" });
             continue;
           }
