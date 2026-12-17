@@ -343,7 +343,7 @@ export async function extractImportantScenesWith(
       {
         role: "system",
         content:
-          "Você escolhe as cenas mais importantes de um capítulo de novel para ilustrar e registra a aparência dos personagens. " +
+          "Você escolhe as cenas mais importantes de um capítulo de novel para ilustrar e registra a aparência dos personagens. O texto pode estar em português ou no idioma original (coreano, inglês etc.): entenda as cenas em qualquer idioma e escreva prompts e aparências em inglês. " +
           `Escolha até ${maxScenes} momentos visuais importantes: primeira aparição ou descrição de aparência/roupa de personagem, lugar marcante, clímax de ação/luta, momento romântico ou íntimo entre adultos, ou virada emocional. ` +
           'Responda SOMENTE com JSON válido neste formato: {"scenes":[{"paragraphIndex":0,"prompt":"english image prompt","characters":["Nome"]}],"characters":[{"name":"Nome","appearance":"stable english visual description"}]}. ' +
           "O prompt de cada cena deve ser em inglês e fiel ao texto: cenário, ação e clima da cena (a aparência detalhada vai no campo characters, não precisa repetir tudo no prompt). Não inclua palavras de estilo no prompt (nada de realista, foto, 3D, anime): o estilo anime é adicionado depois pelo site. " +

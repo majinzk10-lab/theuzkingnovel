@@ -166,6 +166,30 @@ export async function fetchHordeResult(
   };
 }
 
+/**
+ * Comprime a imagem gerada para JPEG (832px de largura, qualidade
+ * 80) antes de guardar: corta o tamanho no armazenamento do site
+ * sem perda visível na leitura. Se algo falhar, guarda o original.
+ */
+export async function compressHordeImage(
+  image: Buffer,
+): Promise<{ buffer: Buffer; ext: string; contentType: string }> {
+  try {
+    const sharp = (await import("sharp")).default;
+    const buffer = await sharp(image)
+      .resize({ width: 832, withoutEnlargement: true })
+      .jpeg({ quality: 80 })
+      .toBuffer();
+    if (buffer.length >= 15_000 && buffer.length < image.length) {
+      return { buffer, ext: "jpg", contentType: "image/jpeg" };
+    }
+  } catch {
+    // segue com o arquivo original
+  }
+  const { ext, contentType } = hordeImageExtension(image);
+  return { buffer: image, ext, contentType };
+}
+
 /** Baixa a imagem gerada (WebP) e valida o formato. */
 export async function downloadHordeImage(url: string): Promise<Buffer> {
   const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });

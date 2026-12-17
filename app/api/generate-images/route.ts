@@ -10,12 +10,11 @@ import {
 import {
   animaginePrompt,
   checkHordeImage,
+  compressHordeImage,
   downloadHordeImage,
   fetchHordeResult,
-  hordeImageExtension,
   submitHordeImage,
   HORDE_ANONYMOUS_KEY,
-  HORDE_MODEL,
 } from "@/lib/server/horde";
 
 /**
@@ -75,26 +74,36 @@ async function authorize(req: Request, novelId: string) {
 }
 
 interface Progress {
-  translated: number;
+  total: number;
   withImages: number;
   pending: number;
   nextChapter: number | null;
 }
 
-async function computeProgress(supabase: Supabase, novelId: string): Promise<Progress> {
-  const chapters: { id: string; number: number }[] = [];
+/** Marcador de capítulo sem cenas ilustráveis (aviso, índice etc.). */
+const NO_SCENES_MARKER = -1;
+
+async function listChapters(supabase: Supabase, novelId: string) {
+  const chapters: { id: string; number: number; is_translated: boolean }[] = [];
   for (let from = 0; ; from += 1000) {
     const { data } = await supabase
       .from("chapters")
-      .select("id, number")
+      .select("id, number, is_translated")
       .eq("novel_id", novelId)
-      .eq("is_translated", true)
       .order("number", { ascending: true })
       .range(from, from + 999);
-    chapters.push(...(data ?? []));
+    chapters.push(...((data ?? []) as typeof chapters));
     if (!data || data.length < 1000) break;
   }
+  return chapters;
+}
+
+async function computeProgress(supabase: Supabase, novelId: string): Promise<Progress> {
+  // Todos os capítulos contam (traduzidos e originais): as imagens
+  // aparecem nas duas versões de leitura.
+  const chapters = await listChapters(supabase, novelId);
   const counts = new Map<string, number>();
+  const marked = new Set<string>();
   const ids = chapters.map((c) => c.id);
   for (let i = 0; i < ids.length; i += 200) {
     const { data } = await supabase
@@ -105,17 +114,23 @@ async function computeProgress(supabase: Supabase, novelId: string): Promise<Pro
       counts.set(row.chapter_id, (counts.get(row.chapter_id) ?? 0) + 1);
     }
   }
+  const { data: markers } = await supabase
+    .from("image_jobs")
+    .select("chapter_id")
+    .eq("novel_id", novelId)
+    .eq("paragraph_index", NO_SCENES_MARKER);
+  for (const row of markers ?? []) marked.add(row.chapter_id as string);
   let withImages = 0;
   let nextChapter: number | null = null;
   for (const chapter of chapters) {
-    if ((counts.get(chapter.id) ?? 0) >= TARGET_IMAGES) {
+    if ((counts.get(chapter.id) ?? 0) >= TARGET_IMAGES || marked.has(chapter.id)) {
       withImages++;
     } else if (nextChapter === null) {
       nextChapter = chapter.number;
     }
   }
   return {
-    translated: chapters.length,
+    total: chapters.length,
     withImages,
     pending: chapters.length - withImages,
     nextChapter,
@@ -170,6 +185,7 @@ async function collectFinishedJobs(
     .from("image_jobs")
     .select("*")
     .eq("novel_id", novel.id)
+    .gte("paragraph_index", 0)
     .order("created_at", { ascending: true })
     .limit(MAX_JOB_CHECKS);
   let generated = 0;
@@ -190,8 +206,9 @@ async function collectFinishedJobs(
       const result = await fetchHordeResult(hordeKey, job.horde_id).catch(() => null);
       if (result && !result.censored) {
         try {
-          const image = await downloadHordeImage(result.imageUrl);
-          const { ext, contentType } = hordeImageExtension(image);
+          const downloaded = await downloadHordeImage(result.imageUrl);
+          const { buffer: image, ext, contentType } =
+            await compressHordeImage(downloaded);
           const path = `${novel.owner_id}/${novel.id}/${job.chapter_id}/${job.paragraph_index}.${ext}`;
           const { error: upError } = await supabase.storage
             .from("chapter-images")
@@ -243,7 +260,8 @@ async function pendingJobCount(supabase: Supabase, novelId: string): Promise<num
   const { count } = await supabase
     .from("image_jobs")
     .select("id", { count: "exact", head: true })
-    .eq("novel_id", novelId);
+    .eq("novel_id", novelId)
+    .gte("paragraph_index", 0);
   return count ?? 0;
 }
 
@@ -284,20 +302,9 @@ export async function POST(req: Request) {
     waitEstimateSeconds = collected.waitEstimateSeconds;
   }
 
-  // Capítulos traduzidos com texto suficiente para ilustrar.
-  const { data: translated } = await supabase
-    .from("chapters")
-    .select("id, number, translated_text")
-    .eq("novel_id", novel.id)
-    .eq("is_translated", true)
-    .order("number", { ascending: true })
-    .limit(1000);
-  const chapters = (translated ?? []).filter((c) => {
-    const paragraphs = (c.translated_text ?? "")
-      .split(/\n{2,}/)
-      .filter((p: string) => p.trim());
-    return paragraphs.length >= MIN_PARAGRAPHS;
-  });
+  // Todos os capítulos (traduzidos e originais): as imagens ficam
+  // no capítulo e aparecem nas duas versões de leitura.
+  const chapters = await listChapters(supabase, novel.id);
 
   // Imagens prontas + pedidos na fila por capítulo.
   const { data: allImages } = await supabase
@@ -309,18 +316,23 @@ export async function POST(req: Request) {
     .select("chapter_id, paragraph_index")
     .eq("novel_id", novel.id);
   const coveredByChapter = new Map<string, Set<number>>();
+  const markedChapters = new Set<string>();
   for (const row of [...(allImages ?? []), ...(allJobs ?? [])]) {
+    if ((row.paragraph_index as number) === NO_SCENES_MARKER) {
+      markedChapters.add(row.chapter_id as string);
+      continue;
+    }
     const set = coveredByChapter.get(row.chapter_id) ?? new Set<number>();
     set.add(row.paragraph_index as number);
     coveredByChapter.set(row.chapter_id, set);
   }
 
-  let target: (typeof chapters)[number] | null = null;
+  let candidates: typeof chapters;
   if (body.regenerateChapter) {
-    target = chapters.find((c) => c.number === body.regenerateChapter) ?? null;
-    if (!target) {
+    const found = chapters.find((c) => c.number === body.regenerateChapter) ?? null;
+    if (!found) {
       return NextResponse.json(
-        { error: `Capítulo ${body.regenerateChapter} não encontrado entre os traduzidos.` },
+        { error: `Capítulo ${body.regenerateChapter} não encontrado nesta obra.` },
         { status: 404 },
       );
     }
@@ -328,24 +340,27 @@ export async function POST(req: Request) {
       const { data: oldImages } = await supabase
         .from("chapter_images")
         .select("image_url")
-        .eq("chapter_id", target.id);
+        .eq("chapter_id", found.id);
       const paths = (oldImages ?? [])
         .map((i) => i.image_url as string)
         .filter((p) => !/^https?:\/\//.test(p));
       if (paths.length) await supabase.storage.from("chapter-images").remove(paths);
-      await supabase.from("chapter_images").delete().eq("chapter_id", target.id);
-      await supabase.from("image_jobs").delete().eq("chapter_id", target.id);
-      coveredByChapter.set(target.id, new Set());
+      await supabase.from("chapter_images").delete().eq("chapter_id", found.id);
+      await supabase.from("image_jobs").delete().eq("chapter_id", found.id);
+      coveredByChapter.set(found.id, new Set());
+      markedChapters.delete(found.id);
     }
+    candidates = [found];
   } else {
-    target =
-      chapters.find(
-        (c) => (coveredByChapter.get(c.id)?.size ?? 0) < TARGET_IMAGES,
-      ) ?? null;
+    candidates = chapters.filter(
+      (c) =>
+        !markedChapters.has(c.id) &&
+        (coveredByChapter.get(c.id)?.size ?? 0) < TARGET_IMAGES,
+    );
   }
 
   const progressBefore = await computeProgress(supabase, novel.id);
-  if (!target) {
+  if (candidates.length === 0) {
     const pendingJobs = await pendingJobCount(supabase, novel.id);
     return NextResponse.json({
       done: pendingJobs === 0,
@@ -365,11 +380,11 @@ export async function POST(req: Request) {
     .eq("consent", true)
     .is("revoked_at", null)
     .order("last_used_at", { ascending: true, nullsFirst: true });
-  const candidates = [
+  const candidatesCred = [
     ...(credentials ?? []).filter((c) => c.user_id === user.id),
     ...(credentials ?? []).filter((c) => c.user_id !== user.id),
   ];
-  if (candidates.length === 0) {
+  if (candidatesCred.length === 0) {
     return NextResponse.json(
       {
         error:
@@ -391,21 +406,89 @@ export async function POST(req: Request) {
   let scenes: { paragraphIndex: number; prompt: string; characters: string[] }[] = [];
   let foundCharacters: CharacterAppearance[] = [];
   let sceneError = "";
-  for (const credential of candidates) {
-    try {
-      const apiKey = decryptSecret(credential.encrypted_key as string);
-      const result = await nvidia.extractImportantScenes(
-        apiKey,
-        target.translated_text ?? "",
-        knownCharacters,
-        TARGET_IMAGES,
-      );
-      scenes = result.scenes;
-      foundCharacters = result.characters;
-      if (scenes.length > 0) break;
-    } catch (err) {
-      sceneError = err instanceof Error ? err.message : "falhou";
+  let target: (typeof chapters)[number] | null = null;
+
+  const markNoScenes = async (chapterId: string) => {
+    if (body.dryRun) return;
+    await supabase.from("image_jobs").upsert(
+      {
+        novel_id: novel.id,
+        chapter_id: chapterId,
+        paragraph_index: NO_SCENES_MARKER,
+        horde_id: "sem-cenas",
+        prompt: "",
+        seed: null,
+        attempts: 0,
+      },
+      { onConflict: "chapter_id,paragraph_index" },
+    );
+  };
+
+  // Percorre os capítulos candidatos: traduzido usa a tradução;
+  // original usa o texto original (a IA entende o idioma e escreve
+  // os prompts em inglês). Capítulo curto ou sem cenas ganha o
+  // marcador e a fila segue para o próximo.
+  for (const candidate of candidates.slice(0, 6)) {
+    const { data: row } = await supabase
+      .from("chapters")
+      .select("translated_text, content")
+      .eq("id", candidate.id)
+      .maybeSingle();
+    const text =
+      candidate.is_translated && row?.translated_text
+        ? (row.translated_text as string)
+        : ((row?.content as string) ?? "");
+    const paragraphs = text.split(/\n{2,}/).filter((p) => p.trim());
+    if (paragraphs.length < MIN_PARAGRAPHS) {
+      await markNoScenes(candidate.id);
+      continue;
     }
+    sceneError = "";
+    for (const credential of candidatesCred) {
+      try {
+        const apiKey = decryptSecret(credential.encrypted_key as string);
+        const result = await nvidia.extractImportantScenes(
+          apiKey,
+          text,
+          knownCharacters,
+          TARGET_IMAGES,
+        );
+        scenes = result.scenes;
+        foundCharacters = result.characters;
+        if (scenes.length > 0) break;
+      } catch (err) {
+        sceneError = err instanceof Error ? err.message : "falhou";
+      }
+    }
+    if (scenes.length > 0) {
+      target = candidate;
+      break;
+    }
+    if (sceneError) break; // falha da IA: tenta de novo depois, sem marcar
+    await markNoScenes(candidate.id);
+  }
+
+  if (!target) {
+    if (sceneError) {
+      return NextResponse.json(
+        {
+          error: `Não consegui escolher as cenas agora. Tente de novo em alguns minutos. (${sceneError.slice(0, 140)})`,
+          generated,
+          progress: progressBefore,
+        },
+        { status: 502 },
+      );
+    }
+    const progress = await computeProgress(supabase, novel.id);
+    const pendingJobs = await pendingJobCount(supabase, novel.id);
+    return NextResponse.json({
+      done: progress.pending === 0 && pendingJobs === 0,
+      generated,
+      submitted: 0,
+      pendingJobs,
+      waitEstimateSeconds,
+      progress,
+    });
   }
 
   const appearanceByKey = new Map<string, CharacterAppearance>();
@@ -434,17 +517,6 @@ export async function POST(req: Request) {
       );
     }
   }
-  if (scenes.length === 0) {
-    return NextResponse.json(
-      {
-        error: `Não consegui escolher as cenas do capítulo ${target.number} agora. Tente de novo em alguns minutos. (${sceneError.slice(0, 140)})`,
-        generated,
-        progress: progressBefore,
-      },
-      { status: 502 },
-    );
-  }
-
   if (body.dryRun) {
     return NextResponse.json({
       dryRun: true,

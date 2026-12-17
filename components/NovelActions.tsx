@@ -42,7 +42,7 @@ export function NovelActions({
   const [importing, setImporting] = useState(false);
   const [continueChapter, setContinueChapter] = useState<number | null>(null);
   const [imgProgress, setImgProgress] = useState<{
-    translated: number;
+    total: number;
     withImages: number;
     pending: number;
   } | null>(null);
@@ -175,7 +175,7 @@ export function NovelActions({
   const canManage = Boolean(userId && (ownerId === userId || isAdminUser));
 
   useEffect(() => {
-    if (!canManage || isImageWork || translatedCount === 0) return;
+    if (!canManage || isImageWork || totalChapters === 0) return;
     (async () => {
       const supabase = getBrowserSupabase();
       const { data: session } = (await supabase?.auth.getSession()) ?? { data: null };
@@ -193,7 +193,7 @@ export function NovelActions({
         setCharacters(charsJson.characters);
       }
     })();
-  }, [canManage, isImageWork, translatedCount, novelId]);
+  }, [canManage, isImageWork, totalChapters, novelId]);
 
   async function saveCharacterAppearance(name: string) {
     const supabase = getBrowserSupabase();
@@ -430,11 +430,11 @@ export function NovelActions({
             </p>
           )
         )}
-        {canManage && !isImageWork && translatedCount > 0 && imgProgress && (imgProgress.pending > 0 || characters.length > 0) && (
+        {canManage && !isImageWork && totalChapters > 0 && imgProgress && (imgProgress.pending > 0 || characters.length > 0) && (
           <div className="mt-3">
             <p className="text-sm text-dim">
-              Imagens das cenas: {imgProgress.withImages} de {imgProgress.translated}{" "}
-              capítulo(s) traduzidos com imagens.
+              Imagens das cenas: {imgProgress.withImages} de {imgProgress.total}{" "}
+              capítulo(s) com imagens (traduzidos e originais).
             </p>
             {imgProgress.pending === 0 ? null : !generatingImages ? (
               <button
@@ -458,7 +458,8 @@ export function NovelActions({
             )}
             <p className="mt-1.5 text-xs leading-relaxed text-dim">
               Gera 2 imagens anime das cenas importantes de cada capítulo
-              traduzido, no gerador anime gratuito (Animagine). Ele
+              (traduzido ou original — as imagens aparecem nas duas
+              versões de leitura), no gerador anime gratuito. Ele
               trabalha por fila, então cada imagem pode levar alguns
               minutos — pode fechar e voltar depois: os pedidos continuam
               na fila e o botão recolhe as imagens prontas. Com sua chave
