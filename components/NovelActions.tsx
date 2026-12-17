@@ -54,6 +54,8 @@ export function NovelActions({
   >([]);
   const [editingCharacter, setEditingCharacter] = useState<string | null>(null);
   const [characterDraft, setCharacterDraft] = useState("");
+  const [regenChapter, setRegenChapter] = useState("");
+  const [regenerating, setRegenerating] = useState(false);
 
   useEffect(() => {
     const supabase = getBrowserSupabase();
@@ -269,6 +271,40 @@ export function NovelActions({
     }
   }
 
+  async function regenerateChapterImages() {
+    const number = Number(regenChapter);
+    if (!Number.isInteger(number) || number < 1) {
+      toast("Digite o número do capítulo para refazer as imagens.", "error");
+      return;
+    }
+    const supabase = getBrowserSupabase();
+    const { data: session } = (await supabase?.auth.getSession()) ?? { data: null };
+    if (!session?.session) return;
+    setRegenerating(true);
+    setImgStatus(`Refazendo as imagens do capítulo ${number}…`);
+    try {
+      const res = await fetch("/api/generate-images", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.session.access_token}`,
+        },
+        body: JSON.stringify({ novelId, regenerateChapter: number }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Falha ao refazer as imagens.");
+      if (json.progress) setImgProgress(json.progress);
+      setImgStatus("");
+      toast(`Imagens do capítulo ${number} refeitas! 🎉`, "success");
+      router.refresh();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Erro ao refazer as imagens.", "error");
+      setImgStatus("");
+    } finally {
+      setRegenerating(false);
+    }
+  }
+
   const readChapter = continueChapter ?? firstChapter;
   const pendingCount = Math.max(0, totalChapters - translatedCount);
   // Respeita a versão de leitura escolhida (traduzido/original).
@@ -343,7 +379,7 @@ export function NovelActions({
             : ""}
           A tradução é feita pelo Muse, depois da aprovação do admin. Os
           capítulos traduzidos ganham imagens das cenas importantes em
-          anime realista colorido, geradas pela IA gratuita do site.
+          anime colorido, geradas pela IA gratuita do site.
           Capítulo ainda no original dá para ler com o
           tradutor do navegador (botão dentro do capítulo).
         </p>
@@ -401,6 +437,24 @@ export function NovelActions({
             {imgStatus && (
               <p className="mt-1.5 text-sm font-medium text-violet-200">{imgStatus}</p>
             )}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                value={regenChapter}
+                onChange={(e) => setRegenChapter(e.target.value)}
+                placeholder="Nº do capítulo"
+                className="w-32 rounded-full bg-black/30 px-3 py-1.5 text-sm"
+              />
+              <button
+                type="button"
+                disabled={regenerating || generatingImages}
+                onClick={regenerateChapterImages}
+                className="btn-ghost px-4 disabled:opacity-50"
+              >
+                {regenerating ? "Refazendo…" : "Refazer imagens do capítulo"}
+              </button>
+            </div>
             {characters.length > 0 && (
               <details className="mt-3">
                 <summary className="cursor-pointer text-sm font-medium text-violet-200">

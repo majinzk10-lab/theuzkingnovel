@@ -416,9 +416,9 @@ export function characterSeed(novelId: string, characterName: string): number {
   return hash;
 }
 
-/** Estilo das imagens de cena pedido por Matheus (print de 17/12/2026). */
+/** Estilo das imagens de cena pedido por Matheus: anime 2D, não realista (17/12/2026). */
 export function importantScenePrompt(prompt: string): string {
-  return `${prompt}. Vibrant anime illustration, semi-realistic anime style, clean lineart, detailed glossy shading with soft gradients, expressive detailed eyes, vivid colors, light novel insert art quality, full scene composition, no text, no speech bubbles, no watermark.`;
+  return `${prompt}. 2D anime art style, flat cel shading, vibrant flat colors, sharp clean lineart, detailed anime illustration, anime key visual quality, expressive anime eyes, light novel insert art, full scene composition, no text, no speech bubbles, no watermark.`;
 }
 
 export function coverPrompt(title: string, synopsis?: string | null): string {

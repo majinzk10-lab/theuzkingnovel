@@ -43,7 +43,8 @@ export async function generatePollinationsImage(
   const seed = fixedSeed ?? Math.floor(Math.random() * 1_000_000);
   const url =
     `${BASE}/${encodeURIComponent(prompt)}` +
-    `?width=768&height=1024&model=flux&nologo=true&seed=${seed}`;
+    `?width=768&height=1024&model=flux&nologo=true&seed=${seed}` +
+    `&negative=${encodeURIComponent("photorealistic, realistic, semi-realistic, 3d render, photo, cgi")}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(90_000) });
   const buf = Buffer.from(await res.arrayBuffer());
   if (isJpeg(buf) && buf.length >= 20_000) return buf;

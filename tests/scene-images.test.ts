@@ -18,11 +18,13 @@ test("parseFreeLimitRetry lê os segundos do limite gratuito", () => {
   assert.equal(parseFreeLimitRetry("erro qualquer"), null);
 });
 
-test("importantScenePrompt mantém o estilo pedido (anime vibrante)", () => {
+test("importantScenePrompt mantém o estilo pedido (anime 2D, não realista)", () => {
   const prompt = importantScenePrompt("adult woman smiling at a doorway");
-  assert.match(prompt, /Vibrant anime illustration/);
+  assert.match(prompt, /2D anime art style/);
+  assert.match(prompt, /flat cel shading/);
   assert.match(prompt, /clean lineart/);
   assert.match(prompt, /no text/);
+  assert.doesNotMatch(prompt, /semi-realistic|photorealistic/);
 });
 
 test("extractImportantScenesWith valida índices, limita a 2 cenas e traz personagens", async () => {

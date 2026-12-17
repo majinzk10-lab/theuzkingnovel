@@ -125,6 +125,8 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as {
     novelId?: string;
     dryRun?: boolean;
+    /** Refaz as imagens deste capítulo (apaga as atuais e gera de novo). */
+    regenerateChapter?: number;
   };
   if (!body.novelId) return NextResponse.json({ error: "Obra não informada." }, { status: 400 });
   const auth = await authorize(req, body.novelId);
@@ -151,16 +153,39 @@ export async function POST(req: Request) {
   });
   let target: (typeof chapters)[number] | null = null;
   let existingIndices: number[] = [];
-  for (const chapter of chapters) {
-    const { data: images } = await supabase
-      .from("chapter_images")
-      .select("paragraph_index")
-      .eq("chapter_id", chapter.id);
-    const indices = (images ?? []).map((i) => i.paragraph_index as number);
-    if (indices.length < TARGET_IMAGES) {
-      target = chapter;
-      existingIndices = indices;
-      break;
+  if (body.regenerateChapter) {
+    // Refazer: apaga as imagens atuais do capítulo e gera de novo.
+    target = chapters.find((c) => c.number === body.regenerateChapter) ?? null;
+    if (!target) {
+      return NextResponse.json(
+        { error: `Capítulo ${body.regenerateChapter} não encontrado entre os traduzidos.` },
+        { status: 404 },
+      );
+    }
+    if (!body.dryRun) {
+      const { data: oldImages } = await supabase
+        .from("chapter_images")
+        .select("image_url")
+        .eq("chapter_id", target.id);
+      const paths = (oldImages ?? [])
+        .map((i) => i.image_url as string)
+        .filter((p) => !/^https?:\/\//.test(p));
+      if (paths.length) await supabase.storage.from("chapter-images").remove(paths);
+      await supabase.from("chapter_images").delete().eq("chapter_id", target.id);
+    }
+    existingIndices = [];
+  } else {
+    for (const chapter of chapters) {
+      const { data: images } = await supabase
+        .from("chapter_images")
+        .select("paragraph_index")
+        .eq("chapter_id", chapter.id);
+      const indices = (images ?? []).map((i) => i.paragraph_index as number);
+      if (indices.length < TARGET_IMAGES) {
+        target = chapter;
+        existingIndices = indices;
+        break;
+      }
     }
   }
   const progressBefore = await computeProgress(supabase, novel.id);
