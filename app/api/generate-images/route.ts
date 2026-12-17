@@ -315,6 +315,8 @@ export async function POST(req: Request) {
     regenerateChapter?: number;
     /** Devolve quantas imagens este capítulo já tem (para o "refazer" saber quando completou). */
     watchChapter?: number;
+    /** Testa só a escolha de cenas deste capítulo e devolve o resultado (diagnóstico). */
+    debugChapter?: number;
   };
   if (!body.novelId) return NextResponse.json({ error: "Obra não informada." }, { status: 400 });
   const auth = await authorize(req, body.novelId);
@@ -480,6 +482,45 @@ export async function POST(req: Request) {
     name: c.name as string,
     appearance: c.appearance as string,
   }));
+
+  // Diagnóstico: testa só a escolha de cenas de um capítulo.
+  if (body.debugChapter) {
+    const debugTarget = chapters.find((c) => c.number === body.debugChapter) ?? chapters[0];
+    if (!debugTarget) {
+      return NextResponse.json({ error: "Capítulo não encontrado." }, { status: 404 });
+    }
+    const { data: row } = await supabase
+      .from("chapters")
+      .select("translated_text, content")
+      .eq("id", debugTarget.id)
+      .maybeSingle();
+    const text =
+      debugTarget.is_translated && row?.translated_text
+        ? (row.translated_text as string)
+        : ((row?.content as string) ?? "");
+    const paragraphs = text.split(/\n{2,}/).filter((p) => p.trim());
+    let debugScenes: { paragraphIndex: number; prompt: string; characters: string[] }[] = [];
+    let debugError = "";
+    for (const cred of candidatesCred) {
+      try {
+        const apiKey = decryptSecret(cred.encrypted_key as string);
+        const result = await nvidia.extractImportantScenes(apiKey, text, knownCharacters, 2);
+        debugScenes = result.scenes;
+        debugError = "";
+        break;
+      } catch (err) {
+        debugError = err instanceof Error ? err.message : String(err);
+      }
+    }
+    return NextResponse.json({
+      debug: {
+        chapterNumber: debugTarget.number,
+        paragraphs: paragraphs.length,
+        scenes: debugScenes,
+        error: debugError,
+      },
+    });
+  }
 
   let scenes: { paragraphIndex: number; prompt: string; characters: string[] }[] = [];
   let foundCharacters: CharacterAppearance[] = [];

@@ -587,6 +587,42 @@ export function NovelActions({
               >
                 {regenerating ? "Refazendo…" : "Refazer imagens do capítulo"}
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void (async () => {
+                    const supabase = getBrowserSupabase();
+                    if (!supabase) return;
+                    const { data: session } = await supabase.auth.getSession();
+                    if (!session.session) return;
+                    const chapter = Number(regenChapter) || 1;
+                    setImgStatus(`Testando a escolha de cenas do capítulo ${chapter}…`);
+                    const res = await fetch("/api/generate-images", {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${session.session.access_token}`,
+                      },
+                      body: JSON.stringify({ novelId, debugChapter: chapter }),
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      setImgStatus(json.error ?? "Falha no teste de cenas.");
+                      return;
+                    }
+                    const d = json.debug ?? {};
+                    const first = d.scenes?.[0];
+                    setImgStatus(
+                      `Teste capítulo ${d.chapterNumber}: ${d.paragraphs} parágrafos, ${d.scenes?.length ?? 0} cena(s) escolhida(s)` +
+                        (first ? ` — "${String(first.prompt).slice(0, 140)}"` : "") +
+                        (d.error ? ` Erro: ${String(d.error).slice(0, 160)}` : ""),
+                    );
+                  })();
+                }}
+                className="btn-ghost px-4"
+              >
+                Testar escolha de cenas
+              </button>
             </div>
             {characters.length > 0 && (
               <details className="mt-3">
