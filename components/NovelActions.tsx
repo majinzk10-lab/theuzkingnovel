@@ -512,6 +512,45 @@ export function NovelActions({
             {imgStatus && (
               <p className="mt-1.5 text-sm font-medium text-violet-200">{imgStatus}</p>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    "Apagar TODAS as imagens das cenas desta obra? Os capítulos ficam só com o texto. As aparências salvas dos personagens são mantidas.",
+                  )
+                )
+                  return;
+                void (async () => {
+                  const supabase = getBrowserSupabase();
+                  if (!supabase) return;
+                  const { data: session } = await supabase.auth.getSession();
+                  if (!session.session) return;
+                  setImgStatus("Apagando as imagens das cenas…");
+                  const res = await fetch("/api/generate-images/clear", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      Authorization: `Bearer ${session.session.access_token}`,
+                    },
+                    body: JSON.stringify({ novelId }),
+                  });
+                  const json = await res.json().catch(() => ({}));
+                  if (!res.ok) {
+                    toast(json.error ?? "Falha ao apagar as imagens.", "error");
+                    setImgStatus("");
+                    return;
+                  }
+                  toast(`Imagens apagadas: ${json.removedImages ?? 0}.`, "success");
+                  setImgStatus("");
+                  setImgProgress(null);
+                  router.refresh();
+                })();
+              }}
+              className="btn-ghost mt-1 text-sm text-red-300"
+            >
+              Apagar imagens das cenas desta obra
+            </button>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <input
                 type="number"
