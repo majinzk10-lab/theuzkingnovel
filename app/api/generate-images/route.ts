@@ -36,7 +36,7 @@ export const maxDuration = 300;
 const TARGET_IMAGES = 2;
 const MIN_PARAGRAPHS = 8;
 /** Quantos pedidos da fila conferir por chamada. */
-const MAX_JOB_CHECKS = 6;
+const MAX_JOB_CHECKS = 12;
 /** Tentativas por imagem antes de desistir nesta rodada. */
 const MAX_ATTEMPTS = 2;
 
@@ -295,9 +295,9 @@ export async function POST(req: Request) {
 
   const hordeKey = await hordeKeyFor(supabase, user.id);
 
-  // Limpeza única: imagens do gerador antigo (Pollinations, com
-  // marca d'água e estilo inconsistente) saem para o gerador anime
-  // refazer esses capítulos no estilo certo.
+  // Limpeza única: imagens que não vieram do gerador anime atual
+  // (gerador antigo, com marca d'água e estilo inconsistente) saem
+  // para o AI Horde refazer esses capítulos no estilo certo.
   if (!body.dryRun) {
     const { data: novelChapters } = await supabase
       .from("chapters")
@@ -309,7 +309,7 @@ export async function POST(req: Request) {
         .from("chapter_images")
         .select("id, image_url")
         .in("chapter_id", chapterIds)
-        .ilike("model", "%pollinations%")
+        .not("model", "ilike", "%AI Horde%")
         .limit(50);
       if (oldImages && oldImages.length > 0) {
         const paths = oldImages
@@ -577,7 +577,12 @@ export async function POST(req: Request) {
       .map((name) => appearanceByKey.get(characterNameKey(name)))
       .filter((c): c is CharacterAppearance => Boolean(c));
     const prompt = animaginePrompt(scene.prompt, cast);
-    const seed = names[0] ? characterSeed(novel.id, names[0]) : undefined;
+    // Seed do personagem + variação por rodada: se um pedido falhar
+    // na fila, o reenvio não repete exatamente a mesma combinação
+    // (prompt+seed idênticos podem falhar em loop no gerador).
+    const seed = names[0]
+      ? characterSeed(novel.id, names[0]) + (Math.floor(Date.now() / 60_000) % 500)
+      : undefined;
     try {
       const result = await submitHordeImage(hordeKey, prompt, seed);
       const { error: jobError } = await supabase.from("image_jobs").upsert(
