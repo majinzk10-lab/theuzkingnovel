@@ -281,6 +281,8 @@ export async function POST(req: Request) {
     dryRun?: boolean;
     /** Refaz as imagens deste capítulo (apaga as atuais e gera de novo). */
     regenerateChapter?: number;
+    /** Devolve quantas imagens este capítulo já tem (para o "refazer" saber quando completou). */
+    watchChapter?: number;
   };
   if (!body.novelId) return NextResponse.json({ error: "Obra não informada." }, { status: 400 });
   const auth = await authorize(req, body.novelId);
@@ -292,6 +294,35 @@ export async function POST(req: Request) {
   };
 
   const hordeKey = await hordeKeyFor(supabase, user.id);
+
+  // Limpeza única: imagens do gerador antigo (Pollinations, com
+  // marca d'água e estilo inconsistente) saem para o gerador anime
+  // refazer esses capítulos no estilo certo.
+  if (!body.dryRun) {
+    const { data: novelChapters } = await supabase
+      .from("chapters")
+      .select("id")
+      .eq("novel_id", novel.id);
+    const chapterIds = (novelChapters ?? []).map((c) => c.id as string);
+    if (chapterIds.length > 0) {
+      const { data: oldImages } = await supabase
+        .from("chapter_images")
+        .select("id, image_url")
+        .in("chapter_id", chapterIds)
+        .ilike("model", "%pollinations%")
+        .limit(50);
+      if (oldImages && oldImages.length > 0) {
+        const paths = oldImages
+          .map((i) => i.image_url as string)
+          .filter((p) => !/^https?:\/\//.test(p));
+        if (paths.length) await supabase.storage.from("chapter-images").remove(paths);
+        await supabase
+          .from("chapter_images")
+          .delete()
+          .in("id", oldImages.map((i) => i.id as string));
+      }
+    }
+  }
 
   // 1) Recolhe o que já ficou pronto na fila.
   let generated = 0;
@@ -570,6 +601,10 @@ export async function POST(req: Request) {
 
   const progress = await computeProgress(supabase, novel.id);
   const pendingJobs = await pendingJobCount(supabase, novel.id);
+  const { count: chapterImages } = await supabase
+    .from("chapter_images")
+    .select("id", { count: "exact", head: true })
+    .eq("chapter_id", target.id);
   if (submitted === 0 && generated === 0 && pendingJobs === 0 && submitError) {
     return NextResponse.json(
       {
@@ -582,9 +617,27 @@ export async function POST(req: Request) {
       { status: 502 },
     );
   }
+  let watchChapterImages: number | null = null;
+  if (body.watchChapter) {
+    const { data: watched } = await supabase
+      .from("chapters")
+      .select("id")
+      .eq("novel_id", novel.id)
+      .eq("number", body.watchChapter)
+      .maybeSingle();
+    if (watched) {
+      const { count } = await supabase
+        .from("chapter_images")
+        .select("id", { count: "exact", head: true })
+        .eq("chapter_id", watched.id);
+      watchChapterImages = count ?? 0;
+    }
+  }
   return NextResponse.json({
     done: progress.pending === 0 && pendingJobs === 0,
     chapterNumber: target.number,
+    chapterImages: chapterImages ?? 0,
+    watchChapterImages,
     generated,
     submitted,
     pendingJobs,

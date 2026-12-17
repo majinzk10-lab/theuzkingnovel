@@ -291,10 +291,11 @@ export function NovelActions({
     try {
       // Primeira chamada apaga as imagens e envia os pedidos novos à
       // fila do gerador anime; as seguintes recolhem as imagens
-      // prontas até o capítulo completar as 2.
-      let first = true;
-      let generatedTotal = 0;
-      for (;;) {
+      // prontas até ESTE capítulo completar as 2 (watchChapter).
+      let mode: "regen" | "watch" = "regen";
+      let retries = 0;
+      let completed = false;
+      for (let round = 0; round < 120; round++) {
         const res = await fetch("/api/generate-images", {
           method: "POST",
           headers: {
@@ -302,28 +303,46 @@ export function NovelActions({
             Authorization: `Bearer ${session.session.access_token}`,
           },
           body: JSON.stringify(
-            first ? { novelId, regenerateChapter: number } : { novelId },
+            mode === "regen"
+              ? { novelId, regenerateChapter: number }
+              : { novelId, watchChapter: number },
           ),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error ?? "Falha ao refazer as imagens.");
         if (json.progress) setImgProgress(json.progress);
-        first = false;
-        generatedTotal += json.generated ?? 0;
-        if (json.done || generatedTotal >= 2) break;
-        if (json.chapterNumber != null && json.chapterNumber > number) break;
-        if (json.pendingJobs > 0) {
-          const waitMin = Math.max(1, Math.round((json.waitEstimateSeconds ?? 0) / 60));
-          setImgStatus(
-            `Capítulo ${number} na fila do gerador anime… espera estimada ~${waitMin} min. Pode fechar e voltar depois.`,
-          );
-          await new Promise((r) => setTimeout(r, 20_000));
-        } else if ((json.generated ?? 0) === 0 && (json.submitted ?? 0) === 0) {
+        mode = "watch";
+        const mine =
+          json.watchChapterImages ??
+          (json.chapterNumber === number ? json.chapterImages : null);
+        if (mine != null && mine >= 2) {
+          completed = true;
           break;
         }
+        if ((json.pendingJobs ?? 0) === 0 && (json.submitted ?? 0) === 0) {
+          // Pedidos se perderam (fila expirou): reenvia uma vez.
+          if (retries < 1) {
+            retries++;
+            mode = "regen";
+            continue;
+          }
+          break;
+        }
+        const waitMin = Math.max(1, Math.round((json.waitEstimateSeconds ?? 0) / 60));
+        setImgStatus(
+          `Capítulo ${number} na fila do gerador anime… espera estimada ~${waitMin} min. Pode fechar e voltar depois.`,
+        );
+        await new Promise((r) => setTimeout(r, 20_000));
       }
       setImgStatus("");
-      toast(`Imagens do capítulo ${number} refeitas! 🎉`, "success");
+      if (completed) {
+        toast(`Imagens do capítulo ${number} refeitas! 🎉`, "success");
+      } else {
+        toast(
+          `As imagens do capítulo ${number} continuam na fila. Aperte "Gerar imagens das cenas" em alguns minutos para recolher.`,
+          "error",
+        );
+      }
       router.refresh();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erro ao refazer as imagens.", "error");
