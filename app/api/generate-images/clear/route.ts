@@ -55,12 +55,17 @@ export async function POST(request: NextRequest) {
 
   let removedImages = 0;
   if (chapterIds.length > 0) {
-    const { data: images } = await supabase
-      .from("chapter_images")
-      .select("id, image_url")
-      .in("chapter_id", chapterIds)
-      .limit(5000);
-    const rows = images ?? [];
+    // Em levas de 100 capítulos: uma lista com centenas de ids
+    // estoura o tamanho da consulta e volta vazia.
+    const rows: { id: string; image_url: string }[] = [];
+    for (let i = 0; i < chapterIds.length; i += 100) {
+      const { data: images } = await supabase
+        .from("chapter_images")
+        .select("id, image_url")
+        .in("chapter_id", chapterIds.slice(i, i + 100))
+        .limit(1000);
+      rows.push(...(images ?? []));
+    }
     const paths = rows
       .map((i) => String(i.image_url))
       .filter((p) => p && !p.startsWith("http"));

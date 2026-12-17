@@ -337,12 +337,17 @@ export async function POST(req: Request) {
       .eq("novel_id", novel.id);
     const chapterIds = (novelChapters ?? []).map((c) => c.id as string);
     if (chapterIds.length > 0) {
-      const { data: allNovelImages } = await supabase
-        .from("chapter_images")
-        .select("id, image_url, model")
-        .in("chapter_id", chapterIds)
-        .limit(1000);
-      const oldImages = (allNovelImages ?? [])
+      // Em levas de 100 capítulos: lista grande de ids estoura a consulta.
+      const allNovelImages: { id: string; image_url: string; model: string | null }[] = [];
+      for (let i = 0; i < chapterIds.length; i += 100) {
+        const { data: batch } = await supabase
+          .from("chapter_images")
+          .select("id, image_url, model")
+          .in("chapter_id", chapterIds.slice(i, i + 100))
+          .limit(1000);
+        allNovelImages.push(...(batch ?? []));
+      }
+      const oldImages = allNovelImages
         .filter((i) => !String(i.model ?? "").toLowerCase().includes("ai horde"))
         .slice(0, 50);
       if (oldImages.length > 0) {
@@ -372,10 +377,16 @@ export async function POST(req: Request) {
   const chapters = await listChapters(supabase, novel.id);
 
   // Imagens prontas + pedidos na fila por capítulo.
-  const { data: allImages } = await supabase
-    .from("chapter_images")
-    .select("chapter_id, paragraph_index")
-    .in("chapter_id", chapters.map((c) => c.id));
+  // (Em levas de 100: lista com centenas de ids estoura a consulta.)
+  const allImages: { chapter_id: string; paragraph_index: number }[] = [];
+  for (let i = 0; i < chapters.length; i += 100) {
+    const { data: batch } = await supabase
+      .from("chapter_images")
+      .select("chapter_id, paragraph_index")
+      .in("chapter_id", chapters.slice(i, i + 100).map((c) => c.id))
+      .limit(1000);
+    allImages.push(...(batch ?? []));
+  }
   const { data: allJobs } = await supabase
     .from("image_jobs")
     .select("chapter_id, paragraph_index, attempts, horde_id, created_at")
