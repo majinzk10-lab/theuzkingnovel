@@ -346,7 +346,7 @@ export async function extractImportantScenesWith(
           "Você escolhe as cenas mais importantes de um capítulo de novel para ilustrar e registra a aparência dos personagens. " +
           `Escolha até ${maxScenes} momentos visuais importantes: primeira aparição ou descrição de aparência/roupa de personagem, lugar marcante, clímax de ação/luta, momento romântico ou íntimo entre adultos, ou virada emocional. ` +
           'Responda SOMENTE com JSON válido neste formato: {"scenes":[{"paragraphIndex":0,"prompt":"english image prompt","characters":["Nome"]}],"characters":[{"name":"Nome","appearance":"stable english visual description"}]}. ' +
-          "O prompt de cada cena deve ser em inglês e fiel ao texto: cenário, ação e clima da cena (a aparência detalhada vai no campo characters, não precisa repetir tudo no prompt). " +
+          "O prompt de cada cena deve ser em inglês e fiel ao texto: cenário, ação e clima da cena (a aparência detalhada vai no campo characters, não precisa repetir tudo no prompt). Não inclua palavras de estilo no prompt (nada de realista, foto, 3D, anime): o estilo anime é adicionado depois pelo site. " +
           "Em characters, liste TODOS os personagens nomeados que aparecem nas cenas escolhidas, com aparência visual estável em inglês: cor e estilo do cabelo, cor dos olhos, tipo de corpo, idade aparente adulta quando adulto e roupa típica. " +
           "Personagem já conhecido: copie a aparência salva exatamente como está. Personagem novo: monte a aparência a partir das descrições do capítulo (se o capítulo não descrever algo, complete de forma coerente e simples). " +
           "REGRA OBRIGATÓRIA: cena romântica ou sexual só pode ser escolhida se todos os envolvidos forem claramente adultos; se houver menor ou idade ambígua, ignore essa cena e escolha um momento neutro (aparência, lugar ou ação). " +
@@ -416,9 +416,32 @@ export function characterSeed(novelId: string, characterName: string): number {
   return hash;
 }
 
-/** Estilo das imagens de cena pedido por Matheus: anime 2D, não realista (17/12/2026). */
-export function importantScenePrompt(prompt: string): string {
-  return `${prompt}. 2D anime art style, flat cel shading, vibrant flat colors, sharp clean lineart, detailed anime illustration, anime key visual quality, expressive anime eyes, light novel insert art, full scene composition, no text, no speech bubbles, no watermark.`;
+/** Remove palavras de estilo realista que a IA de cenas possa incluir. */
+export function sanitizeScenePrompt(prompt: string): string {
+  return prompt
+    .replace(/\b(photo-?realistic|realistic|realism|photograph\w*|photo|3d render|3d|cgi)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([,.])/g, "$1")
+    .trim();
+}
+
+/**
+ * Estilo das imagens de cena pedido por Matheus: anime 2D, não
+ * realista (17/12/2026). O estilo vai na frente e a aparência dos
+ * personagens entra dentro da descrição da cena — foi o formato que
+ * gerou anime de verdade no teste (o bloco separado "Characters —"
+ * puxava o resultado para semi-realista).
+ */
+export function importantScenePrompt(
+  prompt: string,
+  characters: CharacterAppearance[] = [],
+): string {
+  const scene = sanitizeScenePrompt(prompt);
+  const cast = characters
+    .map((c) => `${c.name} (${sanitizeScenePrompt(c.appearance)})`)
+    .join(", ");
+  const body = cast ? `${scene} Featuring ${cast}.` : scene;
+  return `2d anime art style, flat cel shading, vibrant flat colors, sharp clean lineart, anime key visual, anime screencap style, expressive anime eyes: ${body} Detailed anime illustration, light novel insert art, full scene composition, no text, no speech bubbles, no watermark.`;
 }
 
 export function coverPrompt(title: string, synopsis?: string | null): string {

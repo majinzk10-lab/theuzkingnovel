@@ -283,17 +283,38 @@ export function NovelActions({
     setRegenerating(true);
     setImgStatus(`Refazendo as imagens do capítulo ${number}…`);
     try {
-      const res = await fetch("/api/generate-images", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.session.access_token}`,
-        },
-        body: JSON.stringify({ novelId, regenerateChapter: number }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error ?? "Falha ao refazer as imagens.");
-      if (json.progress) setImgProgress(json.progress);
+      // Primeira chamada apaga e gera; se a IA gratuita limitar no
+      // meio (1 imagem a cada ~45s), espera e continua no mesmo
+      // capítulo até completar as 2 imagens.
+      let first = true;
+      let generatedTotal = 0;
+      for (;;) {
+        const res = await fetch("/api/generate-images", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.session.access_token}`,
+          },
+          body: JSON.stringify(
+            first ? { novelId, regenerateChapter: number } : { novelId },
+          ),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error ?? "Falha ao refazer as imagens.");
+        if (json.progress) setImgProgress(json.progress);
+        first = false;
+        if (json.chapterNumber === number) generatedTotal += json.generated ?? 0;
+        if (json.done || generatedTotal >= 2) break;
+        if (json.chapterNumber !== number && generatedTotal > 0) break;
+        if (json.waitingSeconds > 0) {
+          setImgStatus(
+            `A IA gratuita está no limite de 1 imagem a cada ~45s. Aguardando ${json.waitingSeconds}s…`,
+          );
+          await new Promise((r) => setTimeout(r, (json.waitingSeconds + 2) * 1000));
+        } else if ((json.generated ?? 0) === 0 && json.chapterNumber !== number) {
+          break;
+        }
+      }
       setImgStatus("");
       toast(`Imagens do capítulo ${number} refeitas! 🎉`, "success");
       router.refresh();

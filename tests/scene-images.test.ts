@@ -19,12 +19,15 @@ test("parseFreeLimitRetry lê os segundos do limite gratuito", () => {
 });
 
 test("importantScenePrompt mantém o estilo pedido (anime 2D, não realista)", () => {
-  const prompt = importantScenePrompt("adult woman smiling at a doorway");
-  assert.match(prompt, /2D anime art style/);
+  const prompt = importantScenePrompt("adult woman smiling at a doorway, photorealistic photo", [
+    { name: "Yuna", appearance: "long black hair, blue eyes, realistic skin" },
+  ]);
+  assert.match(prompt, /^2d anime art style/);
   assert.match(prompt, /flat cel shading/);
   assert.match(prompt, /clean lineart/);
   assert.match(prompt, /no text/);
-  assert.doesNotMatch(prompt, /semi-realistic|photorealistic/);
+  assert.match(prompt, /Yuna \(long black hair, blue eyes, skin\)/);
+  assert.doesNotMatch(prompt, /semi-realistic|photorealistic|realistic|photo/);
 });
 
 test("extractImportantScenesWith valida índices, limita a 2 cenas e traz personagens", async () => {

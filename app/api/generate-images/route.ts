@@ -229,9 +229,11 @@ export async function POST(req: Request) {
   let scenes: { paragraphIndex: number; prompt: string; characters: string[] }[] = [];
   let foundCharacters: CharacterAppearance[] = [];
   let sceneError = "";
+  let nvidiaKey = "";
   for (const credential of candidates) {
     try {
       const apiKey = decryptSecret(credential.encrypted_key as string);
+      nvidiaKey = apiKey;
       const result = await nvidia.extractImportantScenes(
         apiKey,
         target.translated_text ?? "",
@@ -297,8 +299,9 @@ export async function POST(req: Request) {
     .filter((s) => !existingIndices.includes(s.paragraphIndex))
     .slice(0, TARGET_IMAGES - existingIndices.length);
 
-  // Prompt final: cena + aparência salva de cada personagem da cena +
-  // estilo. Seed fixa do personagem principal ajuda a manter o visual.
+  // Prompt final: estilo anime na frente + cena com a aparência
+  // salva dos personagens dentro da descrição. Seed fixa do
+  // personagem principal ajuda a manter o visual.
   const buildPrompt = (scene: (typeof needed)[number]) => {
     const names =
       scene.characters.length > 0
@@ -306,22 +309,38 @@ export async function POST(req: Request) {
         : [...appearanceByKey.values()]
             .filter((c) => scene.prompt.toLowerCase().includes(c.name.toLowerCase()))
             .map((c) => c.name);
-    const blocks = names
+    const cast = names
       .map((name) => appearanceByKey.get(characterNameKey(name)))
-      .filter((c): c is CharacterAppearance => Boolean(c))
-      .map((c) => `${c.name}: ${c.appearance}`);
+      .filter((c): c is CharacterAppearance => Boolean(c));
     const mainCharacter = names[0];
     return {
-      prompt: importantScenePrompt(
-        blocks.length ? `${scene.prompt}. Characters — ${blocks.join("; ")}` : scene.prompt,
-      ),
+      prompt: importantScenePrompt(scene.prompt, cast),
       seed: mainCharacter ? characterSeed(novel.id, mainCharacter) : undefined,
     };
   };
 
   const generateAndStore = async (scene: (typeof needed)[number]) => {
     const { prompt, seed } = buildPrompt(scene);
-    const image = await generatePollinationsImage(prompt, seed);
+    // O gerador gratuito às vezes puxa para o realista: um juiz de
+    // visão confere o estilo e, se sair realista, tenta de novo com
+    // outra seed (máx. 2 tentativas por imagem).
+    let image = await generatePollinationsImage(prompt, seed);
+    if (nvidiaKey) {
+      const verdict = await nvidia
+        .judgeAnimeStyle(nvidiaKey, image)
+        .catch(() => null);
+      if (verdict === "realistic") {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed + 60_000 <= TIME_BUDGET_MS) {
+          await new Promise((r) => setTimeout(r, 46_000));
+          const retry = await generatePollinationsImage(
+            prompt,
+            seed != null ? seed + 1 : undefined,
+          ).catch(() => null);
+          if (retry) image = retry;
+        }
+      }
+    }
     const path = `${novel.owner_id}/${novel.id}/${target.id}/${scene.paragraphIndex}.jpg`;
     const { error: upError } = await supabase.storage
       .from("chapter-images")
