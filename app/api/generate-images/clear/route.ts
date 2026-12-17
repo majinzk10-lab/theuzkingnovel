@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createServiceSupabase } from "@/lib/supabase/server";
-import { authorizeNovelAction } from "@/lib/server/novel-access";
+import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -11,19 +10,42 @@ export const maxDuration = 120;
  * dos personagens ficam, para uma geração futura reutilizar.
  */
 export async function POST(request: NextRequest) {
-  const auth = request.headers.get("authorization") ?? "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const user = await getUserFromRequest(request);
+  if (!user) {
+    return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+  }
   const body = (await request.json().catch(() => ({}))) as { novelId?: string };
   if (!body.novelId) {
     return NextResponse.json({ error: "Obra não informada." }, { status: 400 });
   }
 
-  const supabase = createServiceSupabase();
-  const access = await authorizeNovelAction(supabase, token, body.novelId);
-  if (!access.ok) {
-    return NextResponse.json({ error: access.error }, { status: access.status });
+  const supabase = getServiceSupabase();
+  const { data: novel } = await supabase
+    .from("novels")
+    .select("*")
+    .eq("id", body.novelId)
+    .maybeSingle();
+  if (!novel) {
+    return NextResponse.json({ error: "Obra não encontrada." }, { status: 404 });
   }
-  const { novel } = access;
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  const isAdmin = profile?.role === "admin";
+  if (!isAdmin && novel.owner_id !== user.id) {
+    return NextResponse.json(
+      { error: "Só o dono da obra ou o admin podem apagar as imagens das cenas." },
+      { status: 403 },
+    );
+  }
+  if (!isAdmin && novel.admin_locked) {
+    return NextResponse.json(
+      { error: "Esta obra foi arrumada pelo admin e está travada: só ele pode apagar imagens." },
+      { status: 403 },
+    );
+  }
 
   const { data: chapters } = await supabase
     .from("chapters")
