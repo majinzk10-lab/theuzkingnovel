@@ -82,6 +82,13 @@ interface Progress {
 
 /** Marcador de capítulo sem cenas ilustráveis (aviso, índice etc.). */
 const NO_SCENES_MARKER = -1;
+/**
+ * Um capítulo só conta como "sem cenas" depois de 3 tentativas de
+ * escolha de cenas vazias: uma resposta vazia isolada da IA não
+ * pode aposentar um capítulo de história (foi o que deixou o
+ * capítulo 5 sem imagens em 17/12/2026).
+ */
+const NO_SCENES_ATTEMPTS = 3;
 
 async function listChapters(supabase: Supabase, novelId: string) {
   const chapters: { id: string; number: number; is_translated: boolean }[] = [];
@@ -116,10 +123,14 @@ async function computeProgress(supabase: Supabase, novelId: string): Promise<Pro
   }
   const { data: markers } = await supabase
     .from("image_jobs")
-    .select("chapter_id")
+    .select("chapter_id, attempts")
     .eq("novel_id", novelId)
     .eq("paragraph_index", NO_SCENES_MARKER);
-  for (const row of markers ?? []) marked.add(row.chapter_id as string);
+  for (const row of markers ?? []) {
+    if (((row.attempts as number) ?? 0) >= NO_SCENES_ATTEMPTS) {
+      marked.add(row.chapter_id as string);
+    }
+  }
   let withImages = 0;
   let nextChapter: number | null = null;
   for (const chapter of chapters) {
@@ -309,7 +320,7 @@ export async function POST(req: Request) {
         .from("chapter_images")
         .select("id, image_url")
         .in("chapter_id", chapterIds)
-        .not("model", "ilike", "%AI Horde%")
+        .or("model.is.null,model.not.ilike.%AI Horde%")
         .limit(50);
       if (oldImages && oldImages.length > 0) {
         const paths = oldImages
@@ -344,13 +355,15 @@ export async function POST(req: Request) {
     .in("chapter_id", chapters.map((c) => c.id));
   const { data: allJobs } = await supabase
     .from("image_jobs")
-    .select("chapter_id, paragraph_index")
+    .select("chapter_id, paragraph_index, attempts")
     .eq("novel_id", novel.id);
   const coveredByChapter = new Map<string, Set<number>>();
   const markedChapters = new Set<string>();
   for (const row of [...(allImages ?? []), ...(allJobs ?? [])]) {
     if ((row.paragraph_index as number) === NO_SCENES_MARKER) {
-      markedChapters.add(row.chapter_id as string);
+      if (((row as { attempts?: number }).attempts ?? 0) >= NO_SCENES_ATTEMPTS) {
+        markedChapters.add(row.chapter_id as string);
+      }
       continue;
     }
     const set = coveredByChapter.get(row.chapter_id) ?? new Set<number>();
@@ -439,8 +452,17 @@ export async function POST(req: Request) {
   let sceneError = "";
   let target: (typeof chapters)[number] | null = null;
 
-  const markNoScenes = async (chapterId: string) => {
+  const markNoScenes = async (chapterId: string, definitive = false) => {
     if (body.dryRun) return;
+    const { data: existing } = await supabase
+      .from("image_jobs")
+      .select("attempts")
+      .eq("chapter_id", chapterId)
+      .eq("paragraph_index", NO_SCENES_MARKER)
+      .maybeSingle();
+    const attempts = definitive
+      ? NO_SCENES_ATTEMPTS
+      : Math.min(NO_SCENES_ATTEMPTS, ((existing?.attempts as number) ?? 0) + 1);
     await supabase.from("image_jobs").upsert(
       {
         novel_id: novel.id,
@@ -449,7 +471,7 @@ export async function POST(req: Request) {
         horde_id: "sem-cenas",
         prompt: "",
         seed: null,
-        attempts: 0,
+        attempts,
       },
       { onConflict: "chapter_id,paragraph_index" },
     );
@@ -471,7 +493,7 @@ export async function POST(req: Request) {
         : ((row?.content as string) ?? "");
     const paragraphs = text.split(/\n{2,}/).filter((p) => p.trim());
     if (paragraphs.length < MIN_PARAGRAPHS) {
-      await markNoScenes(candidate.id);
+      await markNoScenes(candidate.id, true);
       continue;
     }
     sceneError = "";

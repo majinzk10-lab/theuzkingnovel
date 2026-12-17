@@ -248,7 +248,7 @@ export function NovelActions({
         if (json.progress) setImgProgress(json.progress);
         if (json.done) {
           setImgStatus("");
-          toast("Imagens das cenas prontas em todos os capítulos traduzidos! 🎉", "success");
+          toast("Imagens das cenas prontas em todos os capítulos! 🎉", "success");
           router.refresh();
           break;
         }
