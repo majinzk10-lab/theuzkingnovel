@@ -303,6 +303,36 @@ export function NovelActions({
     setGeneratingImages(true);
     setImgStatus("Escolhendo as cenas importantes…");
     try {
+      // Pré-leitura da obra: monta as fichas de aparência dos
+      // personagens lendo os capítulos antes de gerar (retoma de
+      // onde parou; capítulos novos entram na próxima rodada).
+      const prescanKey = `tkn-prescan-${novelId}`;
+      let fromChapter = Math.max(1, Number(localStorage.getItem(prescanKey) ?? 0) + 1);
+      for (;;) {
+        if (stopImagesRef.current) break;
+        const preRes = await fetch("/api/generate-images/prescan", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.session.access_token}`,
+          },
+          body: JSON.stringify({ novelId, fromChapter }),
+        });
+        const preJson = await preRes.json().catch(() => ({}));
+        if (!preRes.ok) break; // pré-leitura é reforço: sem ela, a geração aprende no caminho
+        localStorage.setItem(prescanKey, String(preJson.scannedTo ?? fromChapter));
+        setImgStatus(
+          `Pré-lendo a obra para conhecer os personagens… capítulo ${preJson.scannedTo} de ${preJson.total} (${preJson.charactersTotal ?? 0} personagem(ns) salvos).`,
+        );
+        if (preJson.done) break;
+        fromChapter = (preJson.scannedTo ?? fromChapter) + 1;
+      }
+      if (stopImagesRef.current) {
+        setImgStatus("Pausado. Aperte o botão de novo para continuar de onde parou.");
+        setGeneratingImages(false);
+        return;
+      }
+      setImgStatus("Escolhendo as cenas importantes…");
       let lastProgressKey = "";
       let stalledRounds = 0;
       for (;;) {

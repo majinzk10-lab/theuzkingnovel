@@ -407,6 +407,61 @@ export async function extractImportantScenesWith(
   }
 }
 
+/**
+ * Pré-leitura de personagens (pedido do dono em 18/12/2026): lê um
+ * capítulo e devolve as fichas de aparência dos personagens
+ * importantes citados, para a obra inteira ser pré-lida antes de
+ * gerar imagens — assim a aparência final (inclusive descrições
+ * que só aparecem capítulos depois) já vale desde o capítulo 1.
+ */
+export async function extractCharacterSheetsWith(
+  chat: ChatFn,
+  chapterText: string,
+  knownCharacters: CharacterAppearance[] = [],
+): Promise<CharacterAppearance[]> {
+  const text = chapterText.slice(0, 9000);
+  const lowerText = text.toLowerCase();
+  const relevantKnown = knownCharacters
+    .filter((c) => lowerText.includes(c.name.toLowerCase()))
+    .slice(0, 12);
+  const knownBlock = relevantKnown.length
+    ? "Personagens já conhecidos (copie a aparência salva exatamente, sem mudar):\n" +
+      relevantKnown.map((c) => `- ${c.name}: ${c.appearance}`).join("\n") +
+      "\n\n"
+    : "";
+  const out = await chat(
+    [
+      {
+        role: "system",
+        content:
+          "Você monta fichas de aparência de personagens de uma novel para ilustração. O texto pode estar em português ou no idioma original: entenda em qualquer idioma e escreva as aparências em inglês. " +
+          "Liste os personagens nomeados importantes que aparecem neste capítulo, com aparência visual estável em inglês: cor e estilo do cabelo, cor dos olhos, tipo de corpo, idade aparente (adulto quando adulto) e roupa típica/estilo de roupa descrito. " +
+          "Personagem já conhecido: copie a aparência salva exatamente como está. Personagem novo: monte a partir das descrições do capítulo; se algo não for descrito, complete de forma coerente e simples. " +
+          'Responda SOMENTE com JSON válido: {"characters":[{"name":"Nome","appearance":"stable english visual description"}]}. Se não houver personagem nomeado, responda {"characters":[]}.',
+      },
+      { role: "user", content: knownBlock + text },
+    ],
+    { maxTokens: 1024, temperature: 0.3 },
+  );
+  let parsed: { characters?: CharacterAppearance[] };
+  try {
+    const jsonText = out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1);
+    parsed = JSON.parse(jsonText) as typeof parsed;
+  } catch {
+    throw new Error("A IA de personagens respondeu fora do formato esperado.");
+  }
+  return (parsed.characters ?? [])
+    .filter(
+      (c) =>
+        typeof c.name === "string" &&
+        c.name.trim() &&
+        typeof c.appearance === "string" &&
+        c.appearance.trim().length > 10,
+    )
+    .map((c) => ({ name: c.name.trim(), appearance: c.appearance.trim() }))
+    .slice(0, 12);
+}
+
 /** Chave estável do nome do personagem (sem acento/caixa) para deduplicar. */
 export function characterNameKey(name: string): string {
   return name

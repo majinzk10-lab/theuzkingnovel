@@ -43,6 +43,9 @@ import { normalizeKaggleEndpoint } from "@/lib/server/kaggle-images";
 export const maxDuration = 300;
 
 const TARGET_IMAGES = 2;
+// Regra do dono (18/12/2026): apresentação de personagem importante
+// sempre ganha imagem, mesmo passando de 2 por capítulo (até 5).
+const MAX_SCENES = 5;
 /** Capítulos com menos parágrafos que isto são avisos/índices, sem cena ilustrável. */
 const MIN_PARAGRAPHS = 3;
 /** Quantos pedidos da fila conferir por chamada. */
@@ -158,12 +161,16 @@ async function computeProgress(supabase: Supabase, novelId: string): Promise<Pro
   }
   let withImages = 0;
   let skipped = 0;
+  let doneChapters = 0;
   let nextChapter: number | null = null;
   for (const chapter of chapters) {
-    if ((counts.get(chapter.id) ?? 0) >= TARGET_IMAGES) {
-      withImages++;
-    } else if (marked.has(chapter.id)) {
+    const count = counts.get(chapter.id) ?? 0;
+    if (count >= 1) withImages++;
+    if (marked.has(chapter.id)) {
       skipped++;
+      doneChapters++;
+    } else if (count >= MAX_SCENES) {
+      doneChapters++;
     } else if (nextChapter === null) {
       nextChapter = chapter.number;
     }
@@ -172,7 +179,7 @@ async function computeProgress(supabase: Supabase, novelId: string): Promise<Pro
     total: chapters.length,
     withImages,
     skipped,
-    pending: chapters.length - withImages - skipped,
+    pending: chapters.length - doneChapters,
     nextChapter,
   };
 }
@@ -488,7 +495,7 @@ export async function POST(req: Request) {
     candidates = chapters.filter(
       (c) =>
         !markedChapters.has(c.id) &&
-        (coveredByChapter.get(c.id)?.size ?? 0) < TARGET_IMAGES,
+        (coveredByChapter.get(c.id)?.size ?? 0) < MAX_SCENES,
     );
   }
 
@@ -558,7 +565,7 @@ export async function POST(req: Request) {
     for (const cred of candidatesCred) {
       try {
         const apiKey = decryptSecret(cred.encrypted_key as string);
-        const result = await nvidia.extractImportantScenes(apiKey, text, knownCharacters, 2);
+        const result = await nvidia.extractImportantScenes(apiKey, text, knownCharacters, MAX_SCENES);
         debugScenes = result.scenes;
         debugError = "";
         break;
@@ -633,7 +640,7 @@ export async function POST(req: Request) {
           apiKey,
           text,
           knownCharacters,
-          TARGET_IMAGES,
+          MAX_SCENES,
         );
         scenes = result.scenes;
         foundCharacters = result.characters;
@@ -720,7 +727,7 @@ export async function POST(req: Request) {
   const covered = coveredByChapter.get(target.id) ?? new Set<number>();
   const needed = scenes
     .filter((s) => !covered.has(s.paragraphIndex))
-    .slice(0, TARGET_IMAGES - covered.size);
+    .slice(0, MAX_SCENES - covered.size);
 
   // GPU do admin: o servidor entrega as cenas prontas (prompt com
   // a aparência salva + seed do personagem) e o navegador do

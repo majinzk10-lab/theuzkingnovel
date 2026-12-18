@@ -167,21 +167,31 @@ export async function fetchHordeResult(
 }
 
 /**
- * Comprime a imagem gerada para JPEG (832px de largura, qualidade
- * 80) antes de guardar: corta o tamanho no armazenamento do site
- * sem perda visível na leitura. Se algo falhar, guarda o original.
+ * Comprime a imagem gerada antes de guardar (pedido do dono em
+ * 18/12/2026: menos memória no Supabase com a mesma qualidade):
+ * WebP qualidade 82 (esforço 6) em 832px — medido em ~metade do
+ * tamanho do JPEG 80 sem perda visível em anime. Se o WebP falhar
+ * ou não encolher, cai para JPEG 80; se tudo falhar, guarda o
+ * original.
  */
 export async function compressHordeImage(
   image: Buffer,
 ): Promise<{ buffer: Buffer; ext: string; contentType: string }> {
   try {
     const sharp = (await import("sharp")).default;
-    const buffer = await sharp(image)
+    const webp = await sharp(image)
       .resize({ width: 832, withoutEnlargement: true })
-      .jpeg({ quality: 80 })
+      .webp({ quality: 82, effort: 6 })
       .toBuffer();
-    if (buffer.length >= 15_000 && buffer.length < image.length) {
-      return { buffer, ext: "jpg", contentType: "image/jpeg" };
+    if (webp.length >= 12_000 && webp.length < image.length) {
+      return { buffer: webp, ext: "webp", contentType: "image/webp" };
+    }
+    const jpeg = await sharp(image)
+      .resize({ width: 832, withoutEnlargement: true })
+      .jpeg({ quality: 80, mozjpeg: true })
+      .toBuffer();
+    if (jpeg.length >= 15_000 && jpeg.length < image.length) {
+      return { buffer: jpeg, ext: "jpg", contentType: "image/jpeg" };
     }
   } catch {
     // segue com o arquivo original

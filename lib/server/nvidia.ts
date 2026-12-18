@@ -1,4 +1,5 @@
 import {
+  extractCharacterSheetsWith,
   extractImportantScenesWith,
   extractScenesWith,
   repairNonPortugueseParagraphsWith,
@@ -342,4 +343,25 @@ export async function generateImage(
     }
   }
   throw new Error(`Nenhum modelo de imagem NVIDIA respondeu. ${errors.join(" | ")}`);
+}
+
+/** Pré-leitura: fichas de aparência dos personagens de um capítulo. */
+export async function extractCharacterSheets(
+  apiKey: string,
+  chapterText: string,
+  knownCharacters: { name: string; appearance: string }[] = [],
+) {
+  try {
+    return await extractCharacterSheetsWith(
+      chatFn(apiKey, FALLBACK_TRANSLATION_MODEL),
+      chapterText,
+      knownCharacters,
+    );
+  } catch {
+    return await extractCharacterSheetsWith(
+      chatFn(apiKey, TRANSLATION_MODEL),
+      chapterText,
+      knownCharacters,
+    );
+  }
 }
