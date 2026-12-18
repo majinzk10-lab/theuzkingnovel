@@ -1,0 +1,172 @@
+import { NextResponse } from "next/server";
+import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
+import { decryptSecret, encryptSecret, isCryptoConfigured } from "@/lib/server/crypto";
+import {
+  checkKaggleImages,
+  kaggleEndpointHint,
+  normalizeKaggleEndpoint,
+} from "@/lib/server/kaggle-images";
+
+/**
+ * Endereço do gerador de imagens do notebook Kaggle do admin.
+ * Só o admin vê e cadastra (pedido do Matheus em 18/12/2026: "só
+ * pro meu login fazer"). O endereço fica criptografado e nunca é
+ * devolvido ao navegador — só a máscara e o estado da conexão.
+ */
+
+async function requireAdmin(req: Request) {
+  const user = await getUserFromRequest(req);
+  if (!user) {
+    return { error: NextResponse.json({ error: "Não autenticado." }, { status: 401 }) };
+  }
+  const supabase = getServiceSupabase();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profile?.role !== "admin") {
+    return {
+      error: NextResponse.json(
+        { error: "O gerador do Kaggle é só do admin do site." },
+        { status: 403 },
+      ),
+    };
+  }
+  return { user, supabase };
+}
+
+async function savedEndpoint(
+  supabase: ReturnType<typeof getServiceSupabase>,
+  userId: string,
+): Promise<string | null> {
+  const { data } = await supabase
+    .from("api_credentials")
+    .select("encrypted_key")
+    .eq("provider", "kaggle")
+    .eq("user_id", userId)
+    .eq("consent", true)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  try {
+    return normalizeKaggleEndpoint(decryptSecret(data.encrypted_key as string));
+  } catch {
+    return null;
+  }
+}
+
+export async function GET(req: Request) {
+  const auth = await requireAdmin(req);
+  if ("error" in auth && auth.error) return auth.error;
+  const endpoint = await savedEndpoint(auth.supabase!, auth.user!.id);
+  if (!endpoint) return NextResponse.json({ configured: false, hint: null, connected: false });
+  const health = await checkKaggleImages(endpoint);
+  return NextResponse.json({
+    configured: true,
+    hint: kaggleEndpointHint(endpoint),
+    connected: health.ready,
+    blocked: health.blocked,
+    // Só o admin recebe o próprio endereço de volta, para o
+    // navegador dele testar e gerar direto no notebook.
+    endpoint,
+  });
+}
+
+export async function POST(req: Request) {
+  const auth = await requireAdmin(req);
+  if ("error" in auth && auth.error) return auth.error;
+  if (!isCryptoConfigured()) {
+    return NextResponse.json(
+      { error: "Servidor sem CREDENTIALS_MASTER_KEY configurada." },
+      { status: 503 },
+    );
+  }
+  const body = (await req.json().catch(() => ({}))) as {
+    endpoint?: string;
+    action?: string;
+  };
+  const { supabase, user } = auth as {
+    supabase: ReturnType<typeof getServiceSupabase>;
+    user: { id: string };
+  };
+
+  if (body.action === "test") {
+    const endpoint = await savedEndpoint(supabase, user.id);
+    if (!endpoint) {
+      return NextResponse.json(
+        { error: "Nenhum endereço do Kaggle salvo ainda. Cole o endereço do notebook e salve." },
+        { status: 400 },
+      );
+    }
+    const health = await checkKaggleImages(endpoint);
+    return NextResponse.json({
+      ok: health.ready,
+      connected: health.ready,
+      blocked: health.blocked,
+      model: health.model,
+      endpoint,
+    });
+  }
+
+  const endpoint = normalizeKaggleEndpoint(body.endpoint ?? "");
+  if (!endpoint) {
+    return NextResponse.json(
+      {
+        error:
+          "Endereço inválido. Cole o endereço trycloudflare das imagens que aparece embaixo da célula do gerador no notebook (não o localhost).",
+      },
+      { status: 400 },
+    );
+  }
+  // O servidor tenta confirmar, mas o túnel pode bloquear a
+  // chamada dele (403 medido em 18/12/2026) mesmo com o notebook
+  // ligado: salva mesmo assim e quem confirma de verdade é o
+  // navegador do admin na hora de gerar.
+  const health = await checkKaggleImages(endpoint);
+  // Troca o endereço anterior (cada sessão do Kaggle gera um novo).
+  await supabase
+    .from("api_credentials")
+    .update({ revoked_at: new Date().toISOString(), consent: false })
+    .eq("user_id", user.id)
+    .eq("provider", "kaggle")
+    .is("revoked_at", null);
+  const { error } = await supabase.from("api_credentials").insert({
+    user_id: user.id,
+    provider: "kaggle",
+    encrypted_key: encryptSecret(endpoint),
+    key_hint: kaggleEndpointHint(endpoint),
+    consent: true,
+    daily_limit: 1000,
+    revoked_at: null,
+  });
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  await supabase.from("audit_logs").insert({
+    actor_id: user.id,
+    action: "kaggle_endpoint_saved",
+    entity_type: "api_credential",
+    metadata: { provider: "kaggle" },
+  });
+  return NextResponse.json({
+    ok: true,
+    connected: health.ready,
+    blocked: health.blocked,
+    hint: kaggleEndpointHint(endpoint),
+    endpoint,
+  });
+}
+
+export async function DELETE(req: Request) {
+  const auth = await requireAdmin(req);
+  if ("error" in auth && auth.error) return auth.error;
+  const { error } = await auth
+    .supabase!.from("api_credentials")
+    .update({ revoked_at: new Date().toISOString(), consent: false })
+    .eq("user_id", auth.user!.id)
+    .eq("provider", "kaggle")
+    .is("revoked_at", null);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true });
+}

@@ -220,6 +220,76 @@ export function NovelActions({
     toast(`Aparência de ${name} salva. As próximas imagens usam essa descrição.`, "success");
   }
 
+  /**
+   * Gera as cenas direto no notebook Kaggle do admin (o túnel
+   * aceita o aparelho dele, não o servidor) e manda cada imagem
+   * para o site guardar. Devolve quantas imagens entraram.
+   */
+  async function generateViaKaggle(
+    kaggleDirect: {
+      endpoint: string;
+      chapterId: string;
+      scenes: { paragraphIndex: number; prompt: string; seed: number | null }[];
+    },
+    token: string,
+    chapterNumber: number | null,
+  ): Promise<number> {
+    let stored = 0;
+    for (const [index, scene] of kaggleDirect.scenes.entries()) {
+      if (stopImagesRef.current) break;
+      setImgStatus(
+        `Gerando na sua GPU do Kaggle… capítulo ${chapterNumber ?? "—"}, imagem ${index + 1} de ${kaggleDirect.scenes.length} (pode levar ~1 min cada).`,
+      );
+      let genRes: Response;
+      try {
+        genRes = await fetch(`${kaggleDirect.endpoint}/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: scene.prompt,
+            negative_prompt:
+              "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, photorealistic, realistic, 3d, photo",
+            width: 832,
+            height: 1216,
+            steps: 28,
+            guidance: 7,
+            ...(scene.seed != null ? { seed: scene.seed } : {}),
+          }),
+        });
+      } catch {
+        throw new Error(
+          "Não consegui falar com o notebook do Kaggle. Confira se ele está ligado, se a célula do gerador está rodando com a célula F nova e se o endereço em Ajustes é o da sessão atual. Nada foi enviado para a fila.",
+        );
+      }
+      const genJson = await genRes.json().catch(() => ({}));
+      if (!genRes.ok || !genJson.image) {
+        throw new Error(
+          `O gerador do notebook recusou a imagem (${genRes.status})${genJson.error ? `: ${genJson.error}` : ""}. Tente de novo.`,
+        );
+      }
+      const storeRes = await fetch("/api/generate-images/kaggle-store", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          novelId,
+          chapterId: kaggleDirect.chapterId,
+          paragraphIndex: scene.paragraphIndex,
+          prompt: scene.prompt,
+          image: genJson.image,
+        }),
+      });
+      const storeJson = await storeRes.json().catch(() => ({}));
+      if (!storeRes.ok) {
+        throw new Error(storeJson.error ?? "Falha ao guardar a imagem gerada.");
+      }
+      stored++;
+    }
+    return stored;
+  }
+
   async function generateSceneImages() {
     const supabase = getBrowserSupabase();
     if (!supabase) return;
@@ -250,6 +320,16 @@ export function NovelActions({
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error ?? "Falha ao gerar as imagens.");
         if (json.progress) setImgProgress(json.progress);
+        if (json.kaggleDirect) {
+          await generateViaKaggle(
+            json.kaggleDirect,
+            session.session.access_token,
+            json.chapterNumber ?? null,
+          );
+          lastProgressKey = "";
+          stalledRounds = 0;
+          continue;
+        }
         if (json.done) {
           setImgStatus("");
           toast("Imagens das cenas prontas em todos os capítulos! 🎉", "success");
@@ -269,7 +349,11 @@ export function NovelActions({
           stalledRounds = 0;
           lastProgressKey = progressKey;
         }
-        if (json.pendingJobs > 0) {
+        if (json.provider === "kaggle") {
+          setImgStatus(
+            `Gerando na sua GPU do Kaggle… capítulo ${json.chapterNumber ?? "—"} pronto, continuando sem fila.`,
+          );
+        } else if (json.pendingJobs > 0) {
           const waitMin = Math.max(1, Math.round((json.waitEstimateSeconds ?? 0) / 60));
           setImgStatus(
             `${json.pendingJobs} imagem(ns) na fila do gerador anime… espera estimada ~${waitMin} min. Pode fechar e voltar depois: os pedidos continuam na fila.`,
@@ -331,6 +415,19 @@ export function NovelActions({
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error ?? "Falha ao refazer as imagens.");
         if (json.progress) setImgProgress(json.progress);
+        if (json.kaggleDirect) {
+          const stored = await generateViaKaggle(
+            json.kaggleDirect,
+            session.session.access_token,
+            number,
+          );
+          if (stored >= 2) {
+            completed = true;
+            break;
+          }
+          mode = "watch";
+          continue;
+        }
         mode = "watch";
         const mine =
           json.watchChapterImages ??
@@ -510,7 +607,9 @@ export function NovelActions({
               minutos — pode fechar e voltar depois: os pedidos continuam
               na fila e o botão recolhe as imagens prontas. Com sua chave
               gratuita do AI Horde cadastrada em Tradução, a fila anda
-              mais rápido.
+              mais rápido. No login do admin com o notebook Kaggle
+              conectado (em Ajustes), as imagens geram na GPU dele, sem
+              fila.
             </p>
             {imgStatus && (
               <p className="mt-1.5 text-sm font-medium text-violet-200">{imgStatus}</p>

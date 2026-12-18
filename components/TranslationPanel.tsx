@@ -49,12 +49,18 @@ const PROVIDER_INFO: Record<Provider, { placeholder: string; detail: string }> =
     detail:
       "A chave do AI Horde (gratuita) melhora a prioridade das imagens anime das cenas na fila do gerador. Sem chave também funciona, só demora mais.",
   },
+  kaggle: {
+    placeholder: "Endereço do notebook (só admin, em Ajustes)",
+    detail:
+      "O endereço do notebook Kaggle do admin fica em Ajustes, só no login dele.",
+  },
 };
 
 export const IMAGE_PROVIDER_LABEL: Record<Provider, string> = {
   nvidia: "FLUX (NVIDIA)",
   gemini: "Imagem do Gemini",
   aihorde: "Animagine XL (AI Horde)",
+  kaggle: "Animagine XL (Kaggle)",
 };
 
 function CredentialForm({
@@ -216,6 +222,7 @@ export function TranslationPanel() {
     nvidia: null,
     gemini: null,
     aihorde: null,
+    kaggle: null,
   });
   const [keys, setKeys] = useState<{ id: string; provider: string; hint: string }[]>([]);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);

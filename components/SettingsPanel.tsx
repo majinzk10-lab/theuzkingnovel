@@ -6,6 +6,7 @@ import { BarChart3, Bell, BookMarked, CopyX, Heart, Languages } from "lucide-rea
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { GuideSteps } from "./GuideSteps";
 import { AdminAccessPanel } from "./AdminAccessPanel";
+import { KaggleImagesPanel } from "./KaggleImagesPanel";
 import { useToast } from "./Toasts";
 
 interface Stats {
@@ -261,6 +262,12 @@ export function SettingsPanel() {
       </section>
 
       {isAdminUser && <AdminAccessPanel />}
+
+      {isAdminUser && (
+        <section className="panel p-4 sm:p-5" aria-label="Imagens na GPU do Kaggle">
+          <KaggleImagesPanel />
+        </section>
+      )}
 
       <section className="panel p-4 sm:p-5" aria-label="Minhas obras">
         <h2 className="section-title">Minhas obras</h2>

@@ -16,6 +16,7 @@ import {
   submitHordeImage,
   HORDE_ANONYMOUS_KEY,
 } from "@/lib/server/horde";
+import { normalizeKaggleEndpoint } from "@/lib/server/kaggle-images";
 
 /**
  * IA de imagens das cenas: para cada capítulo traduzido, escolhe as
@@ -29,6 +30,14 @@ import {
  * imagens prontas da fila e depois envia os próximos pedidos. O
  * botão no site repete as chamadas até zerar — fechar a página não
  * perde nada, os pedidos continuam na fila e é só apertar de novo.
+ *
+ * Exceção do admin (18/12/2026): se o admin cadastrou o endereço
+ * do notebook Kaggle dele, esta rota entrega as cenas prontas e o
+ * navegador dele gera as imagens na GPU dele (Animagine XL 3.1,
+ * sem fila), devolvendo cada imagem para a rota kaggle-store
+ * guardar. Se o notebook estiver desligado, o navegador avisa e
+ * nada troca de gerador escondido. Para os outros usuários, nada
+ * muda.
  */
 
 export const maxDuration = 300;
@@ -202,6 +211,34 @@ async function hordeKeyFor(supabase: Supabase, userId: string): Promise<string> 
 }
 
 /**
+ * Endereço do notebook Kaggle do admin (só a linha dele, nunca
+ * doada): devolve o endereço normalizado ou null se ele não
+ * cadastrou. Quem chama decide o uso — aqui, só o admin gera na
+ * GPU dele.
+ */
+async function kaggleEndpointFor(
+  supabase: Supabase,
+  userId: string,
+): Promise<string | null> {
+  const { data } = await supabase
+    .from("api_credentials")
+    .select("encrypted_key")
+    .eq("provider", "kaggle")
+    .eq("user_id", userId)
+    .eq("consent", true)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  try {
+    return normalizeKaggleEndpoint(decryptSecret(data.encrypted_key as string));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Recolhe as imagens prontas da fila: baixa, guarda no capítulo e
  * apaga o pedido. Pedido falhado/censurado tenta de novo com outra
  * seed (até MAX_ATTEMPTS). Devolve quantas imagens entraram e a
@@ -303,7 +340,14 @@ export async function GET(req: Request) {
   if ("error" in auth && auth.error) return auth.error;
   const progress = await computeProgress(auth.supabase!, novelId);
   const pendingJobs = await pendingJobCount(auth.supabase!, novelId);
-  return NextResponse.json({ progress, pendingJobs });
+  const kaggleEndpoint = auth.isAdmin
+    ? await kaggleEndpointFor(auth.supabase!, auth.user!.id)
+    : null;
+  return NextResponse.json({
+    progress,
+    pendingJobs,
+    provider: kaggleEndpoint ? "kaggle" : "aihorde",
+  });
 }
 
 export async function POST(req: Request) {
@@ -320,13 +364,18 @@ export async function POST(req: Request) {
   if (!body.novelId) return NextResponse.json({ error: "Obra não informada." }, { status: 400 });
   const auth = await authorize(req, body.novelId);
   if ("error" in auth && auth.error) return auth.error;
-  const { novel, supabase, user } = auth as {
+  const { novel, supabase, user, isAdmin } = auth as {
     novel: { id: string; owner_id: string };
     supabase: Supabase;
     user: { id: string };
+    isAdmin: boolean;
   };
 
   const hordeKey = await hordeKeyFor(supabase, user.id);
+  // GPU do Kaggle: só quando o próprio admin aperta o botão e tem
+  // o endereço do notebook salvo. Sem endereço, segue o Horde.
+  const kaggleEndpoint = isAdmin ? await kaggleEndpointFor(supabase, user.id) : null;
+  const provider = kaggleEndpoint ? "kaggle" : "aihorde";
 
   // Limpeza única: imagens que não vieram do gerador anime atual
   // (gerador antigo, com marca d'água e estilo inconsistente) saem
@@ -349,7 +398,12 @@ export async function POST(req: Request) {
         allNovelImages.push(...(batch ?? []));
       }
       const oldImages = allNovelImages
-        .filter((i) => !String(i.model ?? "").toLowerCase().includes("ai horde"))
+        .filter((i) => {
+          const model = String(i.model ?? "").toLowerCase();
+          // Imagens do Horde e do Kaggle (GPU do admin) são do
+          // gerador anime atual e ficam; só o gerador antigo sai.
+          return !model.includes("ai horde") && !model.includes("kaggle");
+        })
         .slice(0, 50);
       if (oldImages.length > 0) {
         const paths = oldImages
@@ -448,6 +502,7 @@ export async function POST(req: Request) {
       pendingJobs,
       waitEstimateSeconds,
       progress: progressBefore,
+      provider,
     });
   }
 
@@ -667,6 +722,86 @@ export async function POST(req: Request) {
     .filter((s) => !covered.has(s.paragraphIndex))
     .slice(0, TARGET_IMAGES - covered.size);
 
+  // GPU do admin: o servidor entrega as cenas prontas (prompt com
+  // a aparência salva + seed do personagem) e o navegador do
+  // admin gera direto no notebook e devolve as imagens para
+  // guardar (rota kaggle-store). O túnel do Kaggle bloqueia
+  // chamadas de servidor (403 medido em 18/12/2026), mas aceita o
+  // aparelho dele — é o mesmo caminho que já funciona na Theuz AI.
+  if (kaggleEndpoint) {
+    const { count: currentImages } = await supabase
+      .from("chapter_images")
+      .select("id", { count: "exact", head: true })
+      .eq("chapter_id", target.id);
+    // No "refazer", só gera o capítulo vigiado; se a fila já
+    // passou dele, ele completou — devolve o estado sem gerar
+    // outro capítulo por engano.
+    if (body.watchChapter && target.number !== body.watchChapter) {
+      const { data: watched } = await supabase
+        .from("chapters")
+        .select("id")
+        .eq("novel_id", novel.id)
+        .eq("number", body.watchChapter)
+        .maybeSingle();
+      let watchCount = 0;
+      if (watched) {
+        const { count } = await supabase
+          .from("chapter_images")
+          .select("id", { count: "exact", head: true })
+          .eq("chapter_id", watched.id);
+        watchCount = count ?? 0;
+      }
+      return NextResponse.json({
+        done: progressBefore.pending === 0,
+        chapterNumber: target.number,
+        chapterImages: currentImages ?? 0,
+        watchChapterImages: watchCount,
+        generated,
+        submitted: 0,
+        pendingJobs: await pendingJobCount(supabase, novel.id),
+        waitEstimateSeconds,
+        progress: progressBefore,
+        provider,
+      });
+    }
+    const kaggleScenes = needed.map((scene) => {
+      const names =
+        scene.characters.length > 0
+          ? scene.characters
+          : [...appearanceByKey.values()]
+              .filter((c) => scene.prompt.toLowerCase().includes(c.name.toLowerCase()))
+              .map((c) => c.name);
+      const cast = names
+        .map((name) => appearanceByKey.get(characterNameKey(name)))
+        .filter((c): c is CharacterAppearance => Boolean(c));
+      const seed = names[0]
+        ? characterSeed(novel.id, names[0]) + (Math.floor(Date.now() / 60_000) % 500)
+        : undefined;
+      return {
+        paragraphIndex: scene.paragraphIndex,
+        prompt: animaginePrompt(scene.prompt, cast),
+        seed: seed ?? null,
+      };
+    });
+    return NextResponse.json({
+      done: false,
+      chapterNumber: target.number,
+      chapterImages: currentImages ?? 0,
+      watchChapterImages: body.watchChapter ? (currentImages ?? 0) : null,
+      generated,
+      submitted: 0,
+      pendingJobs: await pendingJobCount(supabase, novel.id),
+      waitEstimateSeconds,
+      progress: progressBefore,
+      provider,
+      kaggleDirect: {
+        endpoint: kaggleEndpoint,
+        chapterId: target.id,
+        scenes: kaggleScenes,
+      },
+    });
+  }
+
   let submitted = 0;
   let submitError = "";
   for (const scene of needed) {
@@ -716,11 +851,14 @@ export async function POST(req: Request) {
   if (submitted === 0 && generated === 0 && pendingJobs === 0 && submitError) {
     return NextResponse.json(
       {
-        error: `O gerador anime não aceitou o pedido agora. Tente de novo em alguns minutos. (${submitError.slice(0, 140)})`,
+        error: kaggleEndpoint
+          ? `A geração na sua GPU do Kaggle falhou agora. Confira se o notebook continua ligado e tente de novo. (${submitError.slice(0, 140)})`
+          : `O gerador anime não aceitou o pedido agora. Tente de novo em alguns minutos. (${submitError.slice(0, 140)})`,
         generated,
         submitted,
         pendingJobs,
         progress,
+        provider,
       },
       { status: 502 },
     );
@@ -751,5 +889,9 @@ export async function POST(req: Request) {
     pendingJobs,
     waitEstimateSeconds,
     progress,
+    provider,
+    ...(submitError
+      ? { submitError: `Uma cena falhou nesta rodada e vai tentar de novo. (${submitError.slice(0, 120)})` }
+      : {}),
   });
 }
