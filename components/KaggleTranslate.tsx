@@ -59,20 +59,31 @@ async function translateChunk(
   chunk: string[],
   signal: AbortSignal,
 ): Promise<string> {
-  const res = await fetch(`${endpoint}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      stream: false,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: chunk.join("\n\n") },
-      ],
-      options: { temperature: 0.2, num_ctx: 8192, num_predict: 3000 },
-    }),
-    signal,
-  });
+  // Content-Type text/plain evita a pré-verificação CORS do
+  // navegador (o Ollama lê o corpo como JSON do mesmo jeito);
+  // com application/json a chamada ao túnel falhava com
+  // "Failed to fetch" em segundos (medido em 18/12/2026).
+  let res: Response;
+  try {
+    res = await fetch(`${endpoint}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: chunk.join("\n\n") },
+        ],
+        options: { temperature: 0.2, num_ctx: 8192, num_predict: 3000 },
+      }),
+      signal,
+    });
+  } catch {
+    throw new Error(
+      "Não consegui falar com o notebook. Confira se ele está ligado e se o endereço do texto em Ajustes é o da sessão atual, depois aperte de novo.",
+    );
+  }
   const json = await res.json().catch(() => ({}));
   const out = String(json?.message?.content ?? "").trim();
   if (!res.ok || !out) {
