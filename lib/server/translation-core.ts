@@ -326,7 +326,7 @@ export async function extractImportantScenesWith(
   chat: ChatFn,
   translatedText: string,
   knownCharacters: CharacterAppearance[] = [],
-  maxScenes = 2,
+  maxScenes = 5,
 ): Promise<{ scenes: SceneWithCharacters[]; characters: CharacterAppearance[] }> {
   const paragraphs = translatedText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const numbered = paragraphs
@@ -350,7 +350,7 @@ export async function extractImportantScenesWith(
         role: "system",
         content:
           "Você escolhe as cenas mais importantes de um capítulo de novel para ilustrar e registra a aparência dos personagens. O texto pode estar em português ou no idioma original (coreano, inglês etc.): entenda as cenas em qualquer idioma e escreva prompts e aparências em inglês. " +
-          `Escolha até ${maxScenes} momentos visuais importantes: primeira aparição ou descrição de aparência/roupa de personagem, lugar marcante, clímax de ação/luta, momento romântico ou íntimo entre adultos, ou virada emocional. ` +
+          `Escolha até ${maxScenes} momentos visuais importantes. REGRA DO DONO DO SITE: sempre que um personagem importante for apresentado ou aparecer pela primeira vez no capítulo, inclua uma cena mostrando esse personagem (a imagem dele na apresentação), mesmo que o total passe de 2 cenas. Além das apresentações, inclua os outros momentos importantes: descrição de aparência/roupa de personagem, lugar marcante, clímax de ação/luta, momento romântico ou íntimo entre adultos, ou virada emocional. ` +
           'Responda SOMENTE com JSON válido neste formato: {"scenes":[{"paragraphIndex":0,"prompt":"english image prompt","characters":["Nome"]}],"characters":[{"name":"Nome","appearance":"stable english visual description"}]}. ' +
           "O prompt de cada cena deve ser em inglês e fiel ao texto: cenário, ação e clima da cena (a aparência detalhada vai no campo characters, não precisa repetir tudo no prompt). Não inclua palavras de estilo no prompt (nada de realista, foto, 3D, anime): o estilo anime é adicionado depois pelo site. " +
           "Em characters, liste TODOS os personagens nomeados que aparecem nas cenas escolhidas, com aparência visual estável em inglês: cor e estilo do cabelo, cor dos olhos, tipo de corpo, idade aparente adulta quando adulto e roupa típica. " +
