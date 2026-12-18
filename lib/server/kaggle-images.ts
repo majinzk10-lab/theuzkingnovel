@@ -39,9 +39,10 @@ export function normalizeKaggleEndpoint(raw: string): string | null {
 
 /** Máscara curta do endereço para exibir sem revelar o túnel. */
 export function kaggleEndpointHint(endpoint: string): string {
+  // key_hint tem limite de 12 caracteres no banco (constraint da 0001).
   const host = endpoint.replace(/^https:\/\//, "");
   const first = host.split("-")[0] ?? "";
-  return `${first}-…trycloudflare.com`;
+  return `${first.slice(0, 8)}…`;
 }
 
 export interface KaggleHealth {

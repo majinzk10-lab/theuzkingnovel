@@ -27,6 +27,6 @@ test("a máscara não revela o endereço inteiro", () => {
   const hint = kaggleEndpointHint(
     "https://pichunter-agrees-travelers-weeks.trycloudflare.com",
   );
-  assert.equal(hint, "pichunter-…trycloudflare.com");
+  assert.equal(hint, "pichunte…");
   assert.ok(!hint.includes("travelers"));
 });
