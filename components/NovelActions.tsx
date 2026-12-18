@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen, Heart, ImagePlus, Languages, Star } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useToast } from "./Toasts";
+import { KaggleTranslate } from "./KaggleTranslate";
 
 /**
  * Ações da obra no visual aprovado: Começar/Continuar lendo (primário),
@@ -565,6 +566,9 @@ export function NovelActions({
               Todos os capítulos de texto já estão traduzidos. 🎉
             </p>
           )
+        )}
+        {isAdminUser && !isImageWork && totalChapters > translatedCount && (
+          <KaggleTranslate novelId={novelId} />
         )}
         {canManage && !isImageWork && totalChapters > 0 && (
           <div className="mt-3">

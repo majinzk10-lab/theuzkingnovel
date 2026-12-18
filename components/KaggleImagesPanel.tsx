@@ -18,6 +18,12 @@ export function KaggleImagesPanel() {
   const [hint, setHint] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [chatEndpoint, setChatEndpoint] = useState("");
+  const [chatConfigured, setChatConfigured] = useState(false);
+  const [chatHint, setChatHint] = useState<string | null>(null);
+  const [chatSaved, setChatSaved] = useState<string | null>(null);
+  const [chatConnected, setChatConnected] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
 
   const token = useCallback(async () => {
     const supabase = getBrowserSupabase();
@@ -52,6 +58,25 @@ export function KaggleImagesPanel() {
       }
     } else {
       setConnected(false);
+    }
+    const chatRes = await fetch("/api/kaggle-images?kind=chat", {
+      headers: { Authorization: `Bearer ${t}` },
+    });
+    if (chatRes.ok) {
+      const cj = await chatRes.json().catch(() => ({}));
+      setChatConfigured(Boolean(cj.configured));
+      setChatHint(cj.hint ?? null);
+      setChatSaved(cj.endpoint ?? null);
+      if (cj.endpoint) {
+        try {
+          const tags = await fetch(`${cj.endpoint}/api/tags`);
+          setChatConnected(tags.ok);
+        } catch {
+          setChatConnected(false);
+        }
+      } else {
+        setChatConnected(false);
+      }
     }
   }, [token]);
 
@@ -104,6 +129,48 @@ export function KaggleImagesPanel() {
       setConnected(false);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveChat(e: React.FormEvent) {
+    e.preventDefault();
+    const t = await token();
+    if (!t) return;
+    setChatBusy(true);
+    try {
+      const res = await fetch("/api/kaggle-images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
+        body: JSON.stringify({ endpoint: chatEndpoint, kind: "chat" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Falha ao salvar o endereço do texto.");
+      setChatEndpoint("");
+      toast("Endereço do texto salvo! A tradução na sua GPU já pode ser usada nas obras.", "success");
+      await load();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Erro ao salvar.", "error");
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
+  async function testChat() {
+    if (!chatSaved) return;
+    setChatBusy(true);
+    try {
+      const res = await fetch(`${chatSaved}/api/tags`);
+      if (!res.ok) throw new Error("sem resposta");
+      toast("Conectado! IA de texto pronta na sua GPU.", "success");
+      setChatConnected(true);
+    } catch {
+      toast(
+        "Não consegui falar com o notebook. Confira se ele está ligado, se a célula do texto está rodando e se o endereço salvo é o da sessão atual.",
+        "error",
+      );
+      setChatConnected(false);
+    } finally {
+      setChatBusy(false);
     }
   }
 
@@ -183,6 +250,59 @@ export function KaggleImagesPanel() {
           )}
         </div>
       </form>
+      <div className="mt-5 border-t border-line pt-4">
+        <h3 className="font-bold">Tradução na minha GPU (Kaggle)</h3>
+        <p className="mt-1 text-sm leading-relaxed text-dim">
+          Com o endereço do texto salvo, o botão "Traduzir com minha GPU"
+          aparece nas obras (só no seu login) e sua IA do notebook
+          traduz os capítulos fielmente, com amostra para você aprovar.
+          É o segundo endereço trycloudflare, o da célula do texto.
+        </p>
+        {chatConfigured ? (
+          <p className="mt-3 text-sm">
+            <span
+              className={
+                chatConnected
+                  ? "rounded-full bg-emerald-500/15 text-emerald-300 px-3 py-1.5 font-medium"
+                  : "rounded-full bg-amber-500/15 text-amber-300 px-3 py-1.5 font-medium"
+              }
+            >
+              {chatConnected ? "Texto conectado" : "Texto desligado ou endereço antigo"} · {chatHint}
+            </span>
+          </p>
+        ) : (
+          <p className="mt-3 text-sm text-amber-300">
+            Nenhum endereço do texto salvo — a tradução na GPU fica desligada.
+          </p>
+        )}
+        <form onSubmit={saveChat} className="mt-4 space-y-3">
+          <input
+            type="text"
+            value={chatEndpoint}
+            onChange={(e) => setChatEndpoint(e.target.value)}
+            placeholder="Cole o endereço trycloudflare do texto do notebook"
+            required
+            autoComplete="off"
+            aria-label="Endereço do texto do Kaggle"
+            className="input"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button disabled={chatBusy} className="btn-primary">
+              {chatBusy ? "Testando…" : "Salvar e testar"}
+            </button>
+            {chatConfigured && (
+              <button
+                type="button"
+                disabled={chatBusy}
+                onClick={testChat}
+                className="inline-flex items-center justify-center rounded-xl border border-line px-4 py-2 text-sm font-semibold hover:bg-surface2"
+              >
+                Testar conexão
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

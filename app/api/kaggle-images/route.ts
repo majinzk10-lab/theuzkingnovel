@@ -36,14 +36,19 @@ async function requireAdmin(req: Request) {
   return { user, supabase };
 }
 
+function providerFor(kind: string | null | undefined): string {
+  return kind === "chat" ? "kaggle-chat" : "kaggle";
+}
+
 async function savedEndpoint(
   supabase: ReturnType<typeof getServiceSupabase>,
   userId: string,
+  provider = "kaggle",
 ): Promise<string | null> {
   const { data } = await supabase
     .from("api_credentials")
     .select("encrypted_key")
-    .eq("provider", "kaggle")
+    .eq("provider", provider)
     .eq("user_id", userId)
     .eq("consent", true)
     .is("revoked_at", null)
@@ -61,9 +66,13 @@ async function savedEndpoint(
 export async function GET(req: Request) {
   const auth = await requireAdmin(req);
   if ("error" in auth && auth.error) return auth.error;
-  const endpoint = await savedEndpoint(auth.supabase!, auth.user!.id);
+  const provider = providerFor(new URL(req.url).searchParams.get("kind"));
+  const endpoint = await savedEndpoint(auth.supabase!, auth.user!.id, provider);
   if (!endpoint) return NextResponse.json({ configured: false, hint: null, connected: false });
-  const health = await checkKaggleImages(endpoint);
+  const health =
+    provider === "kaggle-chat"
+      ? { ready: false, blocked: true, model: "dolphin3" }
+      : await checkKaggleImages(endpoint);
   return NextResponse.json({
     configured: true,
     hint: kaggleEndpointHint(endpoint),
@@ -87,21 +96,26 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as {
     endpoint?: string;
     action?: string;
+    kind?: string;
   };
+  const provider = providerFor(body.kind);
   const { supabase, user } = auth as {
     supabase: ReturnType<typeof getServiceSupabase>;
     user: { id: string };
   };
 
   if (body.action === "test") {
-    const endpoint = await savedEndpoint(supabase, user.id);
+    const endpoint = await savedEndpoint(supabase, user.id, provider);
     if (!endpoint) {
       return NextResponse.json(
         { error: "Nenhum endereço do Kaggle salvo ainda. Cole o endereço do notebook e salve." },
         { status: 400 },
       );
     }
-    const health = await checkKaggleImages(endpoint);
+    const health =
+      provider === "kaggle-chat"
+        ? { ready: false, blocked: true, model: "dolphin3" }
+        : await checkKaggleImages(endpoint);
     return NextResponse.json({
       ok: health.ready,
       connected: health.ready,
@@ -125,17 +139,20 @@ export async function POST(req: Request) {
   // chamada dele (403 medido em 18/12/2026) mesmo com o notebook
   // ligado: salva mesmo assim e quem confirma de verdade é o
   // navegador do admin na hora de gerar.
-  const health = await checkKaggleImages(endpoint);
+  const health =
+    provider === "kaggle-chat"
+      ? { ready: false, blocked: true, model: "dolphin3" }
+      : await checkKaggleImages(endpoint);
   // Troca o endereço anterior (cada sessão do Kaggle gera um novo).
   await supabase
     .from("api_credentials")
     .update({ revoked_at: new Date().toISOString(), consent: false })
     .eq("user_id", user.id)
-    .eq("provider", "kaggle")
+    .eq("provider", provider)
     .is("revoked_at", null);
   const { error } = await supabase.from("api_credentials").insert({
     user_id: user.id,
-    provider: "kaggle",
+    provider,
     encrypted_key: encryptSecret(endpoint),
     key_hint: kaggleEndpointHint(endpoint),
     consent: true,
@@ -147,7 +164,7 @@ export async function POST(req: Request) {
     actor_id: user.id,
     action: "kaggle_endpoint_saved",
     entity_type: "api_credential",
-    metadata: { provider: "kaggle" },
+    metadata: { provider },
   });
   return NextResponse.json({
     ok: true,
@@ -161,11 +178,12 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const auth = await requireAdmin(req);
   if ("error" in auth && auth.error) return auth.error;
+  const provider = providerFor(new URL(req.url).searchParams.get("kind"));
   const { error } = await auth
     .supabase!.from("api_credentials")
     .update({ revoked_at: new Date().toISOString(), consent: false })
     .eq("user_id", auth.user!.id)
-    .eq("provider", "kaggle")
+    .eq("provider", provider)
     .is("revoked_at", null);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
