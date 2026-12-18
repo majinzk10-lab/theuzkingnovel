@@ -70,7 +70,10 @@ async function translateChunk(
       headers: { "Content-Type": "text/plain" },
       body: JSON.stringify({
         model,
-        stream: false,
+        // Em fluxo: os tokens chegam aos poucos e a conexão não
+        // fica parada esperando — o túnel derrubava a chamada
+        // longa sem fluxo (medido em 18/12/2026).
+        stream: true,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: chunk.join("\n\n") },
@@ -84,12 +87,35 @@ async function translateChunk(
       "Não consegui falar com o notebook. Confira se ele está ligado e se o endereço do texto em Ajustes é o da sessão atual, depois aperte de novo.",
     );
   }
-  const json = await res.json().catch(() => ({}));
-  const out = String(json?.message?.content ?? "").trim();
-  if (!res.ok || !out) {
+  if (!res.ok || !res.body) {
+    const json = await res.json().catch(() => ({}));
     throw new Error(
       json?.error ?? `O notebook respondeu ${res.status}. A célula do texto está rodando?`,
     );
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let out = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        const part = JSON.parse(line) as { message?: { content?: string } };
+        out += part.message?.content ?? "";
+      } catch {
+        // linha parcial: ignora e segue lendo
+      }
+    }
+  }
+  out = out.trim();
+  if (!out) {
+    throw new Error("O notebook respondeu vazio. Aperte de novo para tentar outra vez.");
   }
   return out;
 }
