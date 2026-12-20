@@ -33,7 +33,13 @@ export function normalizeKaggleEndpoint(raw: string): string | null {
     return null;
   }
   if (url.protocol !== "https:") return null;
-  if (!/^[a-z0-9-]+\.trycloudflare\.com$/i.test(url.hostname)) return null;
+  if (
+    !/^[a-z0-9-]+\.trycloudflare\.com$/i.test(url.hostname) &&
+    !/^[a-z0-9.-]+\.free\.pinggy\.net$/i.test(url.hostname) &&
+    !/^[a-z0-9.-]+\.serveousercontent\.com$/i.test(url.hostname) &&
+    !/^[a-z0-9.-]+\.app\.lhr\.life$/i.test(url.hostname)
+  )
+    return null;
   return `https://${url.hostname.toLowerCase()}`;
 }
 
