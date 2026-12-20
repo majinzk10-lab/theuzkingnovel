@@ -7,7 +7,9 @@ export const maxDuration = 120;
 /**
  * Apaga TODAS as imagens das cenas de uma obra (linhas, arquivos e
  * pedidos da fila), a pedido do dono/admin. As aparências salvas
- * dos personagens ficam, para uma geração futura reutilizar.
+ * dos personagens ficam, para uma geração futura reutilizar; os
+ * retratos de referência são apagados para renascerem no gerador
+ * e estilo atuais.
  */
 export async function POST(request: NextRequest) {
   const user = await getUserFromRequest(request);
@@ -82,6 +84,23 @@ export async function POST(request: NextRequest) {
   }
 
   await supabase.from("image_jobs").delete().eq("novel_id", novel.id);
+
+  // Retratos de referência renascem no gerador/estilo atuais.
+  const { data: refs } = await supabase
+    .from("novel_characters")
+    .select("reference_image_url")
+    .eq("novel_id", novel.id)
+    .not("reference_image_url", "is", null);
+  const refPaths = (refs ?? [])
+    .map((r) => String(r.reference_image_url))
+    .filter((p) => p && !p.startsWith("http"));
+  if (refPaths.length > 0) {
+    await supabase.storage.from("chapter-images").remove(refPaths);
+    await supabase
+      .from("novel_characters")
+      .update({ reference_image_url: null })
+      .eq("novel_id", novel.id);
+  }
 
   return NextResponse.json({ ok: true, removedImages });
 }
