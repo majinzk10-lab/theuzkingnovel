@@ -52,7 +52,7 @@ export function animaginePrompt(
     .map((c) => `${c.name}: ${sanitizeScenePrompt(c.appearance).slice(0, 180)}`)
     .join("; ");
   const body = cast ? `${scene}. Characters — ${cast}.` : scene;
-  return `masterpiece, best quality, very aesthetic, absurdres, newest, ultra-detailed, ${body} Anime illustration, vibrant colors, glossy detailed shading, intricate details, sharp focus, detailed eyes, beautiful detailed face and hair, expressive faces, cinematic composition, detailed background, beautiful lighting, light novel insert art, full scene composition.`.slice(
+  return `masterpiece, best quality, newest, absurdres, highres, very aesthetic, ultra-detailed, ${body} Anime illustration, vibrant colors, glossy detailed shading, intricate details, sharp focus, detailed eyes, beautiful detailed face and hair, expressive faces, cinematic composition, detailed background, beautiful lighting, light novel insert art, full scene composition.`.slice(
     0,
     1200,
   );

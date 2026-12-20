@@ -245,7 +245,9 @@ export function NovelActions({
       try {
         genRes = await fetch(`${kaggleDirect.endpoint}/generate`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Pinggy-No-Screen": "1" },
+          // text/plain evita o preflight CORS, que alguns túneis
+          // (Pinggy) interceptam; o servidor lê o JSON do corpo.
+          headers: { "Content-Type": "text/plain" },
           body: JSON.stringify({
             prompt: scene.prompt,
             negative_prompt:
