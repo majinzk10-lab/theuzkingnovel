@@ -3,9 +3,12 @@ import { getServiceSupabase, getUserFromRequest } from "@/lib/supabase/server";
 import { decryptSecret, encryptSecret, isCryptoConfigured } from "@/lib/server/crypto";
 import {
   checkKaggleImages,
+  generateKaggleImage,
   kaggleEndpointHint,
   normalizeKaggleEndpoint,
 } from "@/lib/server/kaggle-images";
+
+export const maxDuration = 300;
 
 /**
  * Endereço do gerador de imagens do notebook Kaggle do admin.
@@ -97,12 +100,44 @@ export async function POST(req: Request) {
     endpoint?: string;
     action?: string;
     kind?: string;
+    prompt?: string;
+    seed?: number | null;
   };
   const provider = providerFor(body.kind);
   const { supabase, user } = auth as {
     supabase: ReturnType<typeof getServiceSupabase>;
     user: { id: string };
   };
+
+  if (body.action === "generate") {
+    // Geração pelo servidor: o túnel Pinggy mostra tela de aviso
+    // para o navegador e quebra a chamada direta; o servidor fala
+    // com a GPU sem esse bloqueio (medido em 20/12/2026).
+    const endpoint = await savedEndpoint(supabase, user.id, provider);
+    if (!endpoint) {
+      return NextResponse.json(
+        { error: "Nenhum endereço de GPU salvo ainda." },
+        { status: 400 },
+      );
+    }
+    const prompt = String(body.prompt ?? "").trim();
+    if (!prompt) {
+      return NextResponse.json({ error: "Prompt vazio." }, { status: 400 });
+    }
+    try {
+      const buffer = await generateKaggleImage(
+        endpoint,
+        prompt,
+        typeof body.seed === "number" ? body.seed : undefined,
+      );
+      return NextResponse.json({ image: buffer.toString("base64") });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "A GPU recusou a imagem." },
+        { status: 502 },
+      );
+    }
+  }
 
   if (body.action === "test") {
     const endpoint = await savedEndpoint(supabase, user.id, provider);

@@ -239,29 +239,27 @@ export function NovelActions({
     for (const [index, scene] of kaggleDirect.scenes.entries()) {
       if (stopImagesRef.current) break;
       setImgStatus(
-        `Gerando na sua GPU do Kaggle… capítulo ${chapterNumber ?? "—"}, imagem ${index + 1} de ${kaggleDirect.scenes.length} (pode levar ~1 min cada).`,
+        `Gerando na sua GPU… capítulo ${chapterNumber ?? "—"}, imagem ${index + 1} de ${kaggleDirect.scenes.length} (pode levar ~1 min cada).`,
       );
       let genRes: Response;
       try {
-        genRes = await fetch(`${kaggleDirect.endpoint}/generate`, {
+        // Geração pelo servidor do site: o túnel pode bloquear o
+        // navegador (tela de aviso), o servidor fala direto com a GPU.
+        genRes = await fetch("/api/kaggle-images", {
           method: "POST",
-          // text/plain evita o preflight CORS, que alguns túneis
-          // (Pinggy) interceptam; o servidor lê o JSON do corpo.
-          headers: { "Content-Type": "text/plain" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({
+            action: "generate",
             prompt: scene.prompt,
-            negative_prompt:
-              "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, photorealistic, realistic, 3d, photo",
-            width: 832,
-            height: 1216,
-            steps: 30,
-            guidance: 6,
             ...(scene.seed != null ? { seed: scene.seed } : {}),
           }),
         });
       } catch {
         throw new Error(
-          "Não consegui falar com o notebook do Kaggle. Confira se ele está ligado, se a célula do gerador está rodando com a célula F nova e se o endereço em Ajustes é o da sessão atual. Nada foi enviado para a fila.",
+          "Não consegui falar com a sua GPU. Confira se a máquina está ligada e se o endereço em Ajustes é o da sessão atual. Nada foi enviado para a fila.",
         );
       }
       const genJson = await genRes.json().catch(() => ({}));

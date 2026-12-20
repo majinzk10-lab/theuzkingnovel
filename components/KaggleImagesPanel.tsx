@@ -114,16 +114,24 @@ export function KaggleImagesPanel() {
     if (!savedEndpoint) return;
     setBusy(true);
     try {
-      const res = await fetch(`${savedEndpoint}/health`);
+      // Teste pelo servidor: o túnel pode bloquear o navegador
+      // (tela de aviso do Pinggy), mas o servidor confirma a GPU.
+      const t = await token();
+      if (!t) throw new Error("sem sessão");
+      const res = await fetch("/api/kaggle-images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
+        body: JSON.stringify({ action: "test" }),
+      });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.ready) {
-        throw new Error("O gerador do notebook respondeu, mas ainda não está pronto.");
+      if (!res.ok || !json.ok) {
+        throw new Error("O gerador respondeu, mas ainda não está pronto.");
       }
       toast("Conectado! Gerador de imagens pronto na sua GPU.", "success");
       setConnected(true);
     } catch {
       toast(
-        "Não consegui falar com o notebook. Confira se ele está ligado, se a célula do gerador está rodando com a célula F nova e se o endereço salvo é o da sessão atual.",
+        "Não consegui falar com a GPU. Confira se a máquina está ligada e se o endereço salvo é o da sessão atual.",
         "error",
       );
       setConnected(false);
