@@ -58,8 +58,9 @@ export function animaginePrompt(
     ? ` Setting — ${sanitizeScenePrompt(locationDescription).slice(0, 260)}.`
     : "";
   const body = cast ? `${cast}. ${scene}.${place}` : `${scene}.${place}`;
-  // Estilo do dono (20/12/2026): mangá realista colorido (manhwa).
-  return `masterpiece, best quality, newest, absurdres, highres, colored manga, manhwa style, semi-realistic, detailed shading, realistic proportions, cinematic lighting, ${body} Vibrant colors, intricate details, sharp focus, detailed eyes, beautiful detailed face and hair, expressive faces, detailed background, full scene composition.`.slice(
+  // Estilo do dono (20/12/2026, pela imagem de referência dele):
+  // mangá semi-realista colorido, pele brilhante, cores vibrantes.
+  return `masterpiece, best quality, newest, absurdres, highres, ultra-detailed, semi-realistic anime, manhwa webtoon style, glossy skin, shiny hair, vibrant saturated colors, intricate details, dramatic lighting, ${body} Sharp focus, detailed eyes, beautiful detailed face and hair, expressive faces, detailed background, full scene composition.`.slice(
     0,
     1300,
   );

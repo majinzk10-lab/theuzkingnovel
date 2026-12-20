@@ -831,7 +831,7 @@ export async function POST(req: Request) {
         if (portraitsMade >= 2) break;
         try {
           const portraitPrompt =
-            `masterpiece, best quality, newest, absurdres, highres, colored manga, manhwa style, semi-realistic, detailed shading, realistic proportions, character portrait, upper body, looking at viewer, neutral expression, plain soft background, ${sheet.name}: ${sheet.appearance}. Vibrant colors, sharp focus, detailed eyes, beautiful detailed face and hair.`;
+            `masterpiece, best quality, newest, absurdres, highres, ultra-detailed, semi-realistic anime, manhwa webtoon style, glossy skin, shiny hair, vibrant saturated colors, intricate details, dramatic lighting, character portrait, upper body, looking at viewer, neutral expression, plain soft background, ${sheet.name}: ${sheet.appearance}. Sharp focus, detailed eyes, beautiful detailed face and hair.`;
           const raw = await generateKaggleImage(
             kaggleEndpoint,
             portraitPrompt,
