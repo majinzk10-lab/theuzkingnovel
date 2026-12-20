@@ -16,7 +16,7 @@ import {
   submitHordeImage,
   HORDE_ANONYMOUS_KEY,
 } from "@/lib/server/horde";
-import { normalizeKaggleEndpoint } from "@/lib/server/kaggle-images";
+import { generateKaggleImage, normalizeKaggleEndpoint } from "@/lib/server/kaggle-images";
 
 /**
  * IA de imagens das cenas: para cada capítulo traduzido, escolhe as
@@ -541,12 +541,28 @@ export async function POST(req: Request) {
 
   const { data: savedCharacters } = await supabase
     .from("novel_characters")
-    .select("name, appearance")
+    .select("name, appearance, reference_image_url")
     .eq("novel_id", novel.id);
   const knownCharacters: CharacterAppearance[] = (savedCharacters ?? []).map((c) => ({
     name: c.name as string,
     appearance: c.appearance as string,
   }));
+  const referenceByKey = new Map<string, string>();
+  for (const c of savedCharacters ?? []) {
+    if (c.reference_image_url) {
+      referenceByKey.set(characterNameKey(c.name as string), c.reference_image_url as string);
+    }
+  }
+  const { data: savedLocations } = await supabase
+    .from("novel_locations")
+    .select("name, description")
+    .eq("novel_id", novel.id);
+  const knownLocations = (savedLocations ?? []).map((l) => ({
+    name: l.name as string,
+    description: l.description as string,
+  }));
+  const locationByKey = new Map<string, string>();
+  for (const l of knownLocations) locationByKey.set(characterNameKey(l.name), l.description);
 
   // Diagnóstico: testa só a escolha de cenas de um capítulo.
   if (body.debugChapter) {
@@ -569,7 +585,7 @@ export async function POST(req: Request) {
     for (const cred of candidatesCred) {
       try {
         const apiKey = decryptSecret(cred.encrypted_key as string);
-        const result = await nvidia.extractImportantScenes(apiKey, text, knownCharacters, MAX_SCENES);
+        const result = await nvidia.extractImportantScenes(apiKey, text, knownCharacters, MAX_SCENES, knownLocations);
         debugScenes = result.scenes;
         debugError = "";
         break;
@@ -587,8 +603,9 @@ export async function POST(req: Request) {
     });
   }
 
-  let scenes: { paragraphIndex: number; prompt: string; characters: string[] }[] = [];
+  let scenes: { paragraphIndex: number; prompt: string; characters: string[]; location?: string }[] = [];
   let foundCharacters: CharacterAppearance[] = [];
+  let foundLocations: { name: string; description: string }[] = [];
   let sceneError = "";
   let target: (typeof chapters)[number] | null = null;
 
@@ -645,9 +662,11 @@ export async function POST(req: Request) {
           text,
           knownCharacters,
           MAX_SCENES,
+          knownLocations,
         );
         scenes = result.scenes;
         foundCharacters = result.characters;
+        foundLocations = result.locations;
         if (scenes.length > 0) break;
       } catch (err) {
         sceneError = err instanceof Error ? err.message : "falhou";
@@ -717,6 +736,25 @@ export async function POST(req: Request) {
       );
     }
   }
+  // Lugares: a descrição salva nunca muda (consistência); só
+  // entram lugares novos.
+  if (foundLocations.length > 0 && !body.dryRun) {
+    for (const l of foundLocations) {
+      const key = characterNameKey(l.name);
+      if (locationByKey.has(key)) continue;
+      locationByKey.set(key, l.description);
+      await supabase.from("novel_locations").upsert(
+        {
+          novel_id: novel.id,
+          name: l.name,
+          name_key: key,
+          description: l.description,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "novel_id,name_key", ignoreDuplicates: true },
+      );
+    }
+  }
   if (body.dryRun) {
     return NextResponse.json({
       dryRun: true,
@@ -775,6 +813,49 @@ export async function POST(req: Request) {
         provider,
       });
     }
+    // Retratos de referência: personagem principal sem retrato
+    // ganha um agora (gerado na GPU do admin com a aparência salva
+    // e seed fixa). Todas as cenas dele reusam esse retrato como
+    // referência visual — é o que mantém o mesmo rosto sempre.
+    {
+      const mains = new Map<string, CharacterAppearance>();
+      for (const scene of needed) {
+        const first = scene.characters[0];
+        if (!first) continue;
+        const key = characterNameKey(first);
+        const sheet = appearanceByKey.get(key);
+        if (sheet && !referenceByKey.has(key)) mains.set(key, sheet);
+      }
+      let portraitsMade = 0;
+      for (const [key, sheet] of mains) {
+        if (portraitsMade >= 2) break;
+        try {
+          const portraitPrompt =
+            `masterpiece, best quality, newest, absurdres, highres, colored manga, manhwa style, semi-realistic, detailed shading, realistic proportions, character portrait, upper body, looking at viewer, neutral expression, plain soft background, ${sheet.name}: ${sheet.appearance}. Vibrant colors, sharp focus, detailed eyes, beautiful detailed face and hair.`;
+          const raw = await generateKaggleImage(
+            kaggleEndpoint,
+            portraitPrompt,
+            characterSeed(novel.id, sheet.name),
+          );
+          const { buffer: image, ext, contentType } = await compressHordeImage(raw);
+          const path = `${novel.owner_id}/${novel.id}/characters/${key}.${ext}`;
+          const { error: upError } = await supabase.storage
+            .from("chapter-images")
+            .upload(path, image, { contentType, upsert: true });
+          if (upError) continue;
+          await supabase
+            .from("novel_characters")
+            .update({ reference_image_url: path, updated_at: new Date().toISOString() })
+            .eq("novel_id", novel.id)
+            .eq("name_key", key);
+          referenceByKey.set(key, path);
+          portraitsMade++;
+        } catch {
+          // Retrato falhou nesta rodada: a cena gera só com as
+          // tags fixas e o retrato tenta de novo na próxima.
+        }
+      }
+    }
     const kaggleScenes = needed.map((scene) => {
       const names =
         scene.characters.length > 0
@@ -785,13 +866,23 @@ export async function POST(req: Request) {
       const cast = names
         .map((name) => appearanceByKey.get(characterNameKey(name)))
         .filter((c): c is CharacterAppearance => Boolean(c));
+      // Seed FIXA por personagem + posição da cena: a mesma cena
+      // sempre gera com a mesma base (antes mudava a cada minuto e
+      // o personagem trocava de rosto).
       const seed = names[0]
-        ? characterSeed(novel.id, names[0]) + (Math.floor(Date.now() / 60_000) % 500)
+        ? characterSeed(novel.id, names[0]) + scene.paragraphIndex
         : undefined;
+      const locationDescription = scene.location
+        ? (locationByKey.get(characterNameKey(scene.location)) ?? "")
+        : "";
+      const referenceImagePath = names[0]
+        ? (referenceByKey.get(characterNameKey(names[0])) ?? null)
+        : null;
       return {
         paragraphIndex: scene.paragraphIndex,
-        prompt: animaginePrompt(scene.prompt, cast),
+        prompt: animaginePrompt(scene.prompt, cast, locationDescription),
         seed: seed ?? null,
+        referenceImagePath,
       };
     });
     return NextResponse.json({

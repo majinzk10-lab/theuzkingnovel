@@ -102,6 +102,7 @@ export async function POST(req: Request) {
     kind?: string;
     prompt?: string;
     seed?: number | null;
+    referenceImagePath?: string | null;
   };
   const provider = providerFor(body.kind);
   const { supabase, user } = auth as {
@@ -125,10 +126,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Prompt vazio." }, { status: 400 });
     }
     try {
+      let referenceBase64: string | undefined;
+      if (body.referenceImagePath) {
+        const { data: file } = await supabase.storage
+          .from("chapter-images")
+          .download(body.referenceImagePath);
+        if (file) {
+          referenceBase64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+        }
+      }
       const buffer = await generateKaggleImage(
         endpoint,
         prompt,
         typeof body.seed === "number" ? body.seed : undefined,
+        referenceBase64,
       );
       return NextResponse.json({ image: buffer.toString("base64") });
     } catch (err) {

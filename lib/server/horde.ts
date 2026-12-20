@@ -45,16 +45,23 @@ function hordeHeaders(apiKey: string): HeadersInit {
 export function animaginePrompt(
   scenePrompt: string,
   characters: CharacterAppearance[] = [],
+  locationDescription = "",
 ): string {
   const scene = sanitizeScenePrompt(scenePrompt);
+  // Aparências fixas logo no começo do prompt: o modelo ancora a
+  // identidade de cada personagem antes de ler a ação da cena.
   const cast = characters
     .slice(0, 3)
-    .map((c) => `${c.name}: ${sanitizeScenePrompt(c.appearance).slice(0, 180)}`)
+    .map((c) => `${c.name}: ${sanitizeScenePrompt(c.appearance).slice(0, 220)}`)
     .join("; ");
-  const body = cast ? `${scene}. Characters — ${cast}.` : scene;
-  return `masterpiece, best quality, newest, absurdres, highres, very aesthetic, ultra-detailed, ${body} Anime illustration, vibrant colors, glossy detailed shading, intricate details, sharp focus, detailed eyes, beautiful detailed face and hair, expressive faces, cinematic composition, detailed background, beautiful lighting, light novel insert art, full scene composition.`.slice(
+  const place = locationDescription
+    ? ` Setting — ${sanitizeScenePrompt(locationDescription).slice(0, 260)}.`
+    : "";
+  const body = cast ? `${cast}. ${scene}.${place}` : `${scene}.${place}`;
+  // Estilo do dono (20/12/2026): mangá realista colorido (manhwa).
+  return `masterpiece, best quality, newest, absurdres, highres, colored manga, manhwa style, semi-realistic, detailed shading, realistic proportions, cinematic lighting, ${body} Vibrant colors, intricate details, sharp focus, detailed eyes, beautiful detailed face and hair, expressive faces, detailed background, full scene composition.`.slice(
     0,
-    1200,
+    1300,
   );
 }
 

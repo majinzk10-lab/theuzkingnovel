@@ -217,6 +217,7 @@ export async function extractImportantScenes(
   translatedText: string,
   knownCharacters: { name: string; appearance: string }[] = [],
   maxScenes = 5,
+  knownLocations: { name: string; description: string }[] = [],
 ) {
   // Lightning primeiro (rápido); se ele recusar, responder fora do
   // formato ou não achar cenas, o Ultra tenta o mesmo capítulo.
@@ -227,6 +228,7 @@ export async function extractImportantScenes(
       translatedText,
       knownCharacters,
       maxScenes,
+      knownLocations,
     );
     if (result.scenes.length > 0) return result;
   } catch (err) {
@@ -238,6 +240,7 @@ export async function extractImportantScenes(
       translatedText,
       knownCharacters,
       maxScenes,
+      knownLocations,
     );
   } catch (err) {
     throw firstError instanceof Error ? firstError : err;

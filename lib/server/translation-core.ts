@@ -307,6 +307,14 @@ export interface CharacterAppearance {
 export interface SceneWithCharacters extends ScenePrompt {
   /** Nomes dos personagens que aparecem na cena. */
   characters: string[];
+  /** Nome do lugar da cena (ficha fixa em novel_locations). */
+  location?: string;
+}
+
+export interface LocationSheet {
+  name: string;
+  /** Descrição visual fixa do lugar em inglês, reutilizada palavra por palavra. */
+  description: string;
 }
 
 /**
@@ -327,7 +335,8 @@ export async function extractImportantScenesWith(
   translatedText: string,
   knownCharacters: CharacterAppearance[] = [],
   maxScenes = 5,
-): Promise<{ scenes: SceneWithCharacters[]; characters: CharacterAppearance[] }> {
+  knownLocations: LocationSheet[] = [],
+): Promise<{ scenes: SceneWithCharacters[]; characters: CharacterAppearance[]; locations: LocationSheet[] }> {
   const paragraphs = translatedText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const numbered = paragraphs
     .map((p, i) => `[${i}] ${p.slice(0, 400)}`)
@@ -344,6 +353,12 @@ export async function extractImportantScenesWith(
       relevantKnown.map((c) => `- ${c.name}: ${c.appearance}`).join("\n") +
       "\n\n"
     : "";
+  const relevantLocations = knownLocations.slice(0, 12);
+  const locationsBlock = relevantLocations.length
+    ? "Lugares já conhecidos desta obra (REUTILIZE exatamente estas descrições quando a cena for neles, sem mudar nada):\n" +
+      relevantLocations.map((l) => `- ${l.name}: ${l.description}`).join("\n") +
+      "\n\n"
+    : "";
   const out = await chat(
     [
       {
@@ -351,7 +366,8 @@ export async function extractImportantScenesWith(
         content:
           "Você escolhe as cenas mais importantes de um capítulo de novel para ilustrar e registra a aparência dos personagens. O texto pode estar em português ou no idioma original (coreano, inglês etc.): entenda as cenas em qualquer idioma e escreva prompts e aparências em inglês. " +
           `REGRA DO DONO DO SITE (20/12/2026): escolha NO MÁXIMO ${maxScenes} cenas por capítulo — as ${maxScenes} mais importantes e mais bonitas do capítulo, tudo batendo com o que o texto fala. Prioridade máxima: apresentação de personagem importante (a imagem dele na apresentação) e os momentos decisivos: clímax de ação/luta, virada emocional, momento romântico ou íntimo entre adultos, descrição marcante de aparência/roupa ou lugar inesquecível. Se houver mais apresentações do que vagas, fique com as dos personagens mais importantes do capítulo. Nunca passe de ${maxScenes} cenas. ` +
-          'Responda SOMENTE com JSON válido neste formato: {"scenes":[{"paragraphIndex":0,"prompt":"english image prompt","characters":["Nome"]}],"characters":[{"name":"Nome","appearance":"stable english visual description"}]}. ' +
+          'Responda SOMENTE com JSON válido neste formato: {"scenes":[{"paragraphIndex":0,"prompt":"english image prompt","characters":["Nome"],"location":"Nome do lugar"}],"characters":[{"name":"Nome","appearance":"fixed english tag string"}],"locations":[{"name":"Nome do lugar","description":"fixed english visual description"}]}. ' +
+          "CONSISTÊNCIA OBRIGATÓRIA: o mesmo personagem tem que parecer a MESMA pessoa em todas as imagens e o mesmo lugar tem que parecer o MESMO lugar. Para isso: (1) a aparência de cada personagem é uma sequência fixa de tags visuais em inglês (cor e estilo do cabelo, cor dos olhos, tom de pele, tipo de corpo, idade aparente e roupa-assinatura), sempre idêntica — personagem conhecido: copie a aparência salva palavra por palavra, sem mudar nada; (2) cada lugar recorrente ganha UMA descrição visual fixa (arquitetura, móveis, cores, iluminação típica) reutilizada palavra por palavra sempre que a cena for nele — lugar conhecido: copie a descrição salva exatamente; (3) no prompt da cena, não redescreva o rosto nem o corpo dos personagens de outro jeito: use as tags salvas e foque em ação, posição, expressão e enquadramento. " +
           "O prompt de cada cena deve ser em inglês, rico e fiel ao texto: cenário exato, ação, posição dos personagens, roupa descrita, expressão no rosto, iluminação e clima da cena — tudo como o capítulo descreve, sem inventar elementos que não estão no texto. Pense como um ilustrador de light novel escolhendo a imagem mais bonita possível daquele momento: composição marcante, fundo detalhado do lugar descrito, rostos expressivos e bem desenhados. A aparência detalhada vai no campo characters, não precisa repetir tudo no prompt. Não inclua palavras de estilo no prompt (nada de realista, foto, 3D, anime): o estilo anime é adicionado depois pelo site. " +
           "Em characters, liste TODOS os personagens nomeados que aparecem nas cenas escolhidas, com aparência visual estável em inglês: cor e estilo do cabelo, cor dos olhos, tipo de corpo, idade aparente adulta quando adulto e roupa típica. " +
           "Personagem já conhecido: copie a aparência salva exatamente como está. Personagem novo: monte a aparência a partir das descrições do capítulo (se o capítulo não descrever algo, complete de forma coerente e simples). " +
@@ -359,13 +375,14 @@ export async function extractImportantScenesWith(
           "Nas cenas românticas ou íntimas entre adultos, descreva os personagens como adultos (\"adult woman\", \"adult man\") e descreva a cena de forma sugestiva e não gráfica: roupa íntima, cenário, proximidade e emoção, sem detalhes sexuais explícitos — é uma ilustração de livro, não uma descrição erótica. " +
           "Se nenhum parágrafo servir, responda {\"scenes\":[],\"characters\":[]}.",
       },
-      { role: "user", content: knownBlock + numbered },
+      { role: "user", content: knownBlock + locationsBlock + numbered },
     ],
     { maxTokens: 1536, temperature: 0.4 },
   );
   let parsed: {
     scenes?: SceneWithCharacters[];
     characters?: CharacterAppearance[];
+    locations?: LocationSheet[];
   };
   try {
     const jsonText = out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1);
@@ -390,6 +407,7 @@ export async function extractImportantScenesWith(
           characters: Array.isArray(s.characters)
             ? s.characters.filter((n) => typeof n === "string" && n.trim()).slice(0, 4)
             : [],
+          location: typeof s.location === "string" && s.location.trim() ? s.location.trim() : undefined,
         };
       })
       .slice(0, maxScenes);
@@ -403,7 +421,17 @@ export async function extractImportantScenesWith(
       )
       .map((c) => ({ name: c.name.trim(), appearance: c.appearance.trim() }))
       .slice(0, 12);
-    return { scenes, characters };
+    const locations = (parsed.locations ?? [])
+      .filter(
+        (l) =>
+          typeof l.name === "string" &&
+          l.name.trim() &&
+          typeof l.description === "string" &&
+          l.description.trim().length > 10,
+      )
+      .map((l) => ({ name: l.name.trim(), description: l.description.trim() }))
+      .slice(0, 12);
+    return { scenes, characters, locations };
   }
 }
 
@@ -482,10 +510,10 @@ export function characterSeed(novelId: string, characterName: string): number {
   return hash;
 }
 
-/** Remove palavras de estilo realista que a IA de cenas possa incluir. */
+/** Remove palavras de foto/3D que a IA de cenas possa incluir (o estilo é mangá realista colorido, não foto). */
 export function sanitizeScenePrompt(prompt: string): string {
   return prompt
-    .replace(/\b(photo-?realistic|realistic|realism|photograph\w*|photo|3d render|3d|cgi)\b/gi, "")
+    .replace(/\b(photo-?realistic|photograph\w*|photo|3d render|3d|cgi)\b/gi, "")
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([,.])/g, "$1")
     .trim();

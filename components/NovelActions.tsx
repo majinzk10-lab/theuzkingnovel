@@ -230,7 +230,7 @@ export function NovelActions({
     kaggleDirect: {
       endpoint: string;
       chapterId: string;
-      scenes: { paragraphIndex: number; prompt: string; seed: number | null }[];
+      scenes: { paragraphIndex: number; prompt: string; seed: number | null; referenceImagePath?: string | null }[];
     },
     token: string,
     chapterNumber: number | null,
@@ -255,6 +255,9 @@ export function NovelActions({
             action: "generate",
             prompt: scene.prompt,
             ...(scene.seed != null ? { seed: scene.seed } : {}),
+            ...(scene.referenceImagePath
+              ? { referenceImagePath: scene.referenceImagePath }
+              : {}),
           }),
         });
       } catch {
