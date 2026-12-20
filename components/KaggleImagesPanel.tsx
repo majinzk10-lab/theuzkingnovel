@@ -50,7 +50,7 @@ export function KaggleImagesPanel() {
       setConnected(true);
     } else if (json.endpoint) {
       try {
-        const health = await fetch(`${json.endpoint}/health`);
+        const health = await fetch(`${json.endpoint}/health`, { headers: { "X-Pinggy-No-Screen": "1" } });
         const hj = await health.json().catch(() => ({}));
         setConnected(Boolean(health.ok && hj.ready));
       } catch {
@@ -114,7 +114,7 @@ export function KaggleImagesPanel() {
     if (!savedEndpoint) return;
     setBusy(true);
     try {
-      const res = await fetch(`${savedEndpoint}/health`);
+      const res = await fetch(`${savedEndpoint}/health`, { headers: { "X-Pinggy-No-Screen": "1" } });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ready) {
         throw new Error("O gerador do notebook respondeu, mas ainda não está pronto.");

@@ -245,15 +245,15 @@ export function NovelActions({
       try {
         genRes = await fetch(`${kaggleDirect.endpoint}/generate`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "X-Pinggy-No-Screen": "1" },
           body: JSON.stringify({
             prompt: scene.prompt,
             negative_prompt:
               "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, photorealistic, realistic, 3d, photo",
             width: 832,
             height: 1216,
-            steps: 32,
-            guidance: 7,
+            steps: 30,
+            guidance: 6,
             ...(scene.seed != null ? { seed: scene.seed } : {}),
           }),
         });
