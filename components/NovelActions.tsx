@@ -634,16 +634,18 @@ export function NovelActions({
               </button>
             )}
             <p className="mt-1.5 text-xs leading-relaxed text-dim">
-              Gera 2 imagens anime das cenas importantes de cada capítulo
-              (traduzido ou original — as imagens aparecem nas duas
-              versões de leitura), no gerador anime gratuito. Ele
-              trabalha por fila, então cada imagem pode levar alguns
-              minutos — pode fechar e voltar depois: os pedidos continuam
-              na fila e o botão recolhe as imagens prontas. Com sua chave
-              gratuita do AI Horde cadastrada em Tradução, a fila anda
-              mais rápido. No login do admin com o notebook Kaggle
-              conectado (em Ajustes), as imagens geram na GPU dele, sem
-              fila.
+              Gera imagens anime das cenas importantes de cada capítulo
+              (3 por capítulo: as cenas mais importantes e bonitas, fiéis
+              ao texto, com a apresentação dos personagens principais;
+              valem para a leitura traduzida e a original).
+              Antes de gerar, a pré-leitura monta a aparência de cada
+              personagem com as descrições da obra toda. No login do
+              admin com o notebook Kaggle conectado (em Ajustes), as
+              imagens geram na GPU dele, sem fila — durante a geração a
+              tela fica acesa, então deixe o aparelho na tomada. Sem o
+              notebook, vai para a fila do gerador anime gratuito: pode
+              fechar e voltar depois, os pedidos continuam na fila e o
+              botão recolhe as imagens prontas.
             </p>
             {imgStatus && (
               <p className="mt-1.5 text-sm font-medium text-violet-200">{imgStatus}</p>

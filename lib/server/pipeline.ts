@@ -317,7 +317,7 @@ export async function processTranslationJob(jobId: string): Promise<void> {
 }
 
 /**
- * Gera até 2 imagens das cenas do capítulo traduzido (aparência, roupa,
+ * Gera até 3 imagens das cenas do capítulo traduzido (aparência, roupa,
  * cenário) e salva no capítulo para todo mundo. Capítulo que já tem
  * imagens é pulado. Devolve avisos (não lança): imagem nunca derruba
  * a tradução.

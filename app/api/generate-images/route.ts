@@ -20,9 +20,11 @@ import { normalizeKaggleEndpoint } from "@/lib/server/kaggle-images";
 
 /**
  * IA de imagens das cenas: para cada capítulo traduzido, escolhe as
- * 2 cenas importantes (Nemotron com a chave NVIDIA já salva, só para
- * escolher cenas e escrever os prompts) e gera as imagens no
- * gerador anime especialista (AI Horde / Animagine XL, grátis).
+ * 3 cenas mais importantes e bonitas (Nemotron com a chave NVIDIA já
+ * salva, só para escolher cenas e escrever os prompts) e gera as
+ * imagens no gerador anime especialista (AI Horde / Animagine XL,
+ * grátis). Regra do dono em 20/12/2026: só 3 imagens por capítulo,
+ * as mais importantes, fiéis ao texto.
  * Pedido de Matheus em 17/12/2026 ("anime, não real"; trocou para o
  * gerador especialista no mesmo dia).
  *
@@ -42,10 +44,12 @@ import { normalizeKaggleEndpoint } from "@/lib/server/kaggle-images";
 
 export const maxDuration = 300;
 
-const TARGET_IMAGES = 2;
-// Regra do dono (18/12/2026): apresentação de personagem importante
-// sempre ganha imagem, mesmo passando de 2 por capítulo (até 5).
-const MAX_SCENES = 5;
+const TARGET_IMAGES = 3;
+// Regra do dono (20/12/2026): só 3 imagens por capítulo — as 3 cenas
+// mais importantes e bonitas, fiéis ao texto. Apresentação de
+// personagem importante disputa uma dessas 3 vagas (a mais
+// importante primeiro), sem passar de 3.
+const MAX_SCENES = 3;
 /** Capítulos com menos parágrafos que isto são avisos/índices, sem cena ilustrável. */
 const MIN_PARAGRAPHS = 3;
 /** Quantos pedidos da fila conferir por chamada. */
