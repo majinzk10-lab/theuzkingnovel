@@ -60,7 +60,7 @@ export function animaginePrompt(
   const body = cast ? `${cast}. ${scene}.${place}` : `${scene}.${place}`;
   // Estilo do dono (20/12/2026, pelas imagens de referência dele):
   // mangá/anime semi-realista colorido, traço limpo, pele brilhante.
-  return `masterpiece, best quality, newest, absurdres, highres, ultra-detailed, semi-realistic anime, manga anime illustration, clean lineart, glossy skin with shiny highlights, detailed hair strands, vibrant saturated colors, intricate details, soft bright lighting, ${body} Sharp focus, detailed eyes, beautiful detailed face and hair, expressive faces, detailed background, full scene composition.`.slice(
+  return `masterpiece, best quality, newest, absurdres, highres, ultra-detailed, semi-realistic anime, japanese manga anime art style, clean lineart, glossy skin with shiny highlights, detailed hair strands, vibrant saturated colors, intricate details, soft bright lighting, ${body} Sharp focus, detailed eyes, beautiful detailed face and hair, expressive faces, detailed background, full scene composition.`.slice(
     0,
     1300,
   );

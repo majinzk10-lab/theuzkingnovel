@@ -15,7 +15,7 @@
 export const KAGGLE_IMAGE_MODEL = "Animagine XL 3.1 (Kaggle, minha GPU)";
 
 const NEGATIVE_PROMPT =
-  "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, cgi, render, flat colors, monochrome, washed out, pale, watercolor";
+  "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, cgi, render, flat colors, monochrome, washed out, pale, watercolor, korean manhwa, webtoon";
 
 /**
  * Aceita só endereços de túnel trycloudflare em HTTPS (o formato
